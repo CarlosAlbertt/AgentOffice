@@ -1,6 +1,6 @@
 # AgentOffice
 
-Centro de mando 3D donde cada departamento de agentes de Claude Code tiene una mascota *mecha chibi* que muestra **en directo** qué está haciendo: trabajando, esperando tu visto bueno, con error o libre.
+Edificio de oficinas en 3D donde los agentes de Claude Code trabajan **en directo**: cada uno tiene su mesa en un departamento de empresa (Dirección, Programación, Sistemas, Finanzas, Marketing, Legal, Ventas, RR. HH.), se sienta a trabajar cuando está ocupado, levanta la mano cuando espera tu visto bueno, se toma un café o juega al ping-pong cuando está libre, y **cruza el edificio hasta la mesa de otro agente** cuando le pide algo (un subagente, una skill, un conector). Con ciclo de día y noche según la hora de Madrid.
 
 ```
 Claude Code ──hooks──▶ forward-event.mjs ──POST──▶ Spring Boot ──SSE──▶ React Three Fiber
@@ -66,7 +66,7 @@ Después reinicia Claude Code y las terminales. Se puede ejecutar las veces que 
 
 1. Define `AGENT_OFFICE_TOKEN` en tu entorno con el mismo valor que `AGENT_OFFICE_HOOK_TOKEN` del backend.
 2. Registra los hooks: `node hooks/install.mjs`. Con `--settings <ruta>` registras los hooks en el fichero de un proyecto; con `--dry-run` ves el resultado sin escribir; con `--uninstall` los quitas. Referencia: [`hooks/claude-settings.example.json`](hooks/claude-settings.example.json).
-3. Reinicia Claude Code y trabaja: las mascotas reaccionan a cada herramienta, subagente, permiso y error.
+3. Reinicia Claude Code y trabaja: los agentes reaccionan a cada herramienta, subagente, permiso y error.
 
 Los hooks son `async`, tienen un timeout de 1,5 s y el script siempre sale con código 0, así que la oficina nunca bloquea ni ralentiza a Claude.
 
@@ -89,7 +89,14 @@ El backend vuelve a sanear todo lo que recibe (defensa en profundidad), rechaza 
 
 ## Varias ventanas de Claude Code
 
-Cada agente guarda **un estado por sesión** (ventana o terminal de Claude Code). La mascota muestra la sesión más urgente (esperando aprobación > error > trabajando > libre) y el bocadillo indica cuántas ventanas tiene ocupadas (`Trabajando ×2`). Al acercarte a un departamento ves qué hace cada agente en cada proyecto. `Stop` solo libera los agentes de **su** sesión; al cerrar una sesión (`SessionEnd`) sus estados desaparecen. Detalle en [ADR 004](docs/adr/004-estado-por-sesion.md).
+Cada agente guarda **un estado por sesión** (ventana o terminal de Claude Code). Su personaje muestra la sesión más urgente (esperando aprobación > error > trabajando > libre) y el bocadillo indica cuántas ventanas tiene ocupadas (`Trabajando ×2`). Al acercarte a un departamento ves qué hace cada agente en cada proyecto. `Stop` solo libera los agentes de **su** sesión; al cerrar una sesión (`SessionEnd`) sus estados desaparecen. Detalle en [ADR 004](docs/adr/004-estado-por-sesion.md).
+
+## El edificio y las conexiones entre agentes
+
+- **Plano**: salas de departamento a ambos lados de una plaza central (cafetería y ocio al fondo, descanso y ping-pong delante) con un pasillo transversal. Clic en un departamento o en un agente para entrar en su sala; `Esc` para volver.
+- **Conexiones reales**: cuando Claude lanza un subagente o un agente usa una skill o un conector, el backend guarda quién lo pidió (`fromAgentId`). En 3D, un sobre vuela de una mesa a otra y el agente camina hasta la mesa del otro; en el panel aparece en «Conexiones recientes» y en el feed como `Ingeniero → Especialista Excel`.
+- **Libres**: tras unos segundos sin trabajo se levantan a descansar en un sitio libre y vuelven solos; si les llega trabajo, regresan a su mesa.
+- Detalle y plan de la fase 2 (colaboración real entre agentes LLM con memoria que tú apruebas) en [ADR 005](docs/adr/005-edificio-y-ecosistema.md).
 
 ## API
 
@@ -97,7 +104,7 @@ Cada agente guarda **un estado por sesión** (ventana o terminal de Claude Code)
 |---|---|---|
 | `GET` | `/api/departments` | Catálogo agrupado por departamento con el estado de cada agente y sus `sessions` |
 | `GET` | `/api/agents` | Lista plana de agentes |
-| `GET` | `/api/activity?limit=50` | Últimos eventos (1–200), con el `project` de cada uno |
+| `GET` | `/api/activity?limit=50` | Últimos eventos (1–200), con el `project` y, si otro agente lo pidió, `fromAgentId` |
 | `GET` | `/api/stream` | SSE: eventos `ready`, `agent` y `activity` |
 | `POST` | `/api/hooks/claude-code` | Entrada de hooks; cabecera `X-Agent-Office-Token` |
 | `GET` | `/actuator/health` | Salud |
@@ -128,7 +135,7 @@ node --test hooks/*.test.mjs
 
 ```
 backend/   Spring Boot: catalog/, hooks/, activity/, stream/, config/ · migraciones Flyway
-frontend/  Vite + R3F: scene/ (oficina y mascotas), ui/ (HUD), store/, api/, domain/, demo/
+frontend/  Vite + R3F: domain/ (plano, A*, simulación), scene/ (edificio, agentes, cámara), ui/ (HUD), store/, api/, demo/
 hooks/     forward-event.mjs + ejemplo de settings de Claude Code
 docs/adr/  Decisiones de arquitectura
 ```

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent, AgentStatus } from '../types'
-import { countBusy, departmentStatus, leadAgent, moodOf, timeAgo } from './status'
+import { countBusy, departmentStatus, leadAgent, timeAgo } from './status'
 
 const agent = (id: string, status: AgentStatus, at = '2026-01-01T00:00:00Z', kind: Agent['kind'] = 'SUBAGENT'): Agent => ({
   id,
@@ -39,17 +39,7 @@ describe('leadAgent', () => {
   })
 })
 
-describe('moodOf / countBusy', () => {
-  it('maps statuses to the four mascot moods', () => {
-    expect(['IDLE', 'WORKING', 'WAITING', 'ERROR', 'OFFLINE'].map((s) => moodOf(s as AgentStatus))).toEqual([
-      'free',
-      'work',
-      'wait',
-      'error',
-      'free',
-    ])
-  })
-
+describe('countBusy', () => {
   it('counts agents that are doing or blocking something', () => {
     expect(countBusy([agent('a', 'WORKING'), agent('b', 'IDLE'), agent('c', 'WAITING')])).toBe(2)
   })

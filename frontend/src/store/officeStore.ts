@@ -9,8 +9,6 @@ export interface OfficeState {
   connection: ConnectionState
   /** Department the camera is focused on, or null for the overview. */
   focusId: string | null
-  /** Last poke per department; the scene turns it into a reaction animation. */
-  pokes: Record<string, number>
   error: string | null
 
   setCatalog: (departments: Department[]) => void
@@ -20,7 +18,6 @@ export interface OfficeState {
   setConnection: (state: ConnectionState) => void
   setError: (message: string | null) => void
   focus: (departmentId: string | null) => void
-  poke: (departmentId: string) => void
 }
 
 export const useOffice = create<OfficeState>((set) => ({
@@ -28,7 +25,6 @@ export const useOffice = create<OfficeState>((set) => ({
   activity: [],
   connection: 'connecting',
   focusId: null,
-  pokes: {},
   error: null,
 
   setCatalog: (departments) => set({ departments }),
@@ -38,7 +34,6 @@ export const useOffice = create<OfficeState>((set) => ({
   setConnection: (connection) => set({ connection }),
   setError: (error) => set({ error }),
   focus: (focusId) => set({ focusId }),
-  poke: (id) => set((s) => ({ focusId: id, pokes: { ...s.pokes, [id]: performance.now() } })),
 }))
 
 /** Replaces the agent in its department (moving it if its department changed). Pure. */

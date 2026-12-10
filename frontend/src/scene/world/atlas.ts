@@ -31,6 +31,13 @@ export const ATLAS = {
   rugLounge: { x: 1024, y: 1024, w: 1024, h: 512 },
 } satisfies Record<string, Rect>
 
+/** Free rows at the bottom of the atlas hold the department name signs, 16 at most. */
+export const DEPARTMENT_SIGNS = 16
+
+export function departmentSignRect(index: number): Rect {
+  return { x: (index % 4) * 512, y: 1536 + Math.floor(index / 4) * 128, w: 512, h: 128 }
+}
+
 /** Remaps a geometry's 0..1 UVs onto one rectangle of the atlas (textures use flipY). */
 export function mapToAtlas(geometry: BufferGeometry, rect: Rect, size = ATLAS_SIZE): BufferGeometry {
   const uv = geometry.getAttribute('uv')

@@ -1,8 +1,5 @@
 import type { Agent, AgentStatus } from '../types'
 
-/** What a mascot acts out. One mascot stands for a whole department. */
-export type Mood = 'free' | 'work' | 'wait' | 'error'
-
 export const STATUS_LABEL: Record<AgentStatus, string> = {
   IDLE: 'Libre',
   WORKING: 'Trabajando',
@@ -22,19 +19,6 @@ export const STATUS_COLOR: Record<AgentStatus, string> = {
 // Waiting on a human beats everything: it is the only state that needs you.
 const PRIORITY: AgentStatus[] = ['WAITING', 'ERROR', 'WORKING', 'IDLE', 'OFFLINE']
 
-export function moodOf(status: AgentStatus): Mood {
-  switch (status) {
-    case 'WORKING':
-      return 'work'
-    case 'WAITING':
-      return 'wait'
-    case 'ERROR':
-      return 'error'
-    default:
-      return 'free'
-  }
-}
-
 /** The status a department shows: its most urgent agent. Planned agents never count. */
 export function departmentStatus(agents: Agent[]): AgentStatus {
   const live = agents.filter((a) => a.kind !== 'PLANNED')
@@ -45,7 +29,7 @@ export function departmentStatus(agents: Agent[]): AgentStatus {
   return 'IDLE'
 }
 
-/** The agent whose task the mascot's bubble should show. */
+/** The agent whose task stands for the whole department (most urgent, most recent). */
 export function leadAgent(agents: Agent[]): Agent | undefined {
   const status = departmentStatus(agents)
   return agents

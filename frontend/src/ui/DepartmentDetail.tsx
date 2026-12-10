@@ -21,8 +21,8 @@ export function DepartmentDetail({ department }: { department: Department }) {
       <header className="detail-head">
         <MascotChip color={department.color} eye={persona.eye} size={48} />
         <div>
-          <h2 id="detail-title">{department.mascot}</h2>
-          <p className="muted">{department.name}</p>
+          <h2 id="detail-title">{department.name}</h2>
+          <p className="muted">Mascota: {department.mascot}</p>
         </div>
         <button type="button" className="btn btn-ghost" onClick={() => focus(null)} aria-label="Volver a la vista general">
           ✕
@@ -33,6 +33,7 @@ export function DepartmentDetail({ department }: { department: Department }) {
       </p>
       <blockquote>«{persona.phrase}»</blockquote>
       <p className="muted small">{persona.trait}</p>
+      <Connections department={department} />
       <h3>Agentes</h3>
       <ul className="agents">
         {agents.map((a) => {
@@ -68,5 +69,29 @@ export function DepartmentDetail({ department }: { department: Department }) {
         })}
       </ul>
     </section>
+  )
+}
+
+/** Recent requests between this department and the others: who asked whom for what. */
+function Connections({ department }: { department: Department }) {
+  const activity = useOffice((s) => s.activity)
+  const departments = useOffice((s) => s.departments)
+  const now = useNow()
+  const names = new Map(departments.flatMap((d) => d.agents.map((a) => [a.id, a.name] as const)))
+  const mine = new Set(department.agents.map((a) => a.id))
+  const links = activity.filter((e) => e.fromAgentId && (mine.has(e.agentId) || mine.has(e.fromAgentId))).slice(0, 4)
+  if (links.length === 0) return null
+  return (
+    <>
+      <h3>Conexiones recientes</h3>
+      <ul className="links">
+        {links.map((e) => (
+          <li key={e.id}>
+            <b>{names.get(e.fromAgentId ?? '') ?? e.fromAgentId}</b> → <b>{names.get(e.agentId) ?? e.agentId}</b>{' '}
+            <span className="muted">{e.summary}</span> <small className="muted">· {timeAgo(e.createdAt, now)}</small>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }

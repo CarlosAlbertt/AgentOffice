@@ -1,8 +1,9 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Vector3 } from 'three'
-import { arcSlots } from '../domain/layout'
+import { roomOf } from '../domain/building'
 import { useOffice } from '../store/officeStore'
+import { buildingFor } from './useBuilding'
 import { useReducedMotion } from './useReducedMotion'
 
 interface Flight {
@@ -25,8 +26,8 @@ interface OrbitLike {
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2)
 
 /**
- * Free orbit camera that flies to a mascot when one is focused (click, list or arrow keys) and back
- * to the overview on Escape. Grabbing the camera cancels any flight in progress.
+ * Free orbit camera over the building: flies to a department's room when it is focused (click, list
+ * or arrow keys) and back to the overview on Escape. Grabbing the camera cancels any flight.
  */
 export function CameraRig() {
   const camera = useThree((s) => s.camera)
@@ -38,27 +39,29 @@ export function CameraRig() {
   const flight = useRef<Flight | null>(null)
   const first = useRef(true)
 
-  const slots = useMemo(() => arcSlots(departments.length), [departments.length])
-  const index = departments.findIndex((d) => d.id === focusId)
+  const building = buildingFor(departments)
+  const room = focusId ? roomOf(building, focusId) : undefined
+  // A plain key keeps the effect from re-running on every status update.
+  const roomKey = room ? `${room.bounds.x0},${room.bounds.z0}` : ''
+  const width = building.bounds.x1 - building.bounds.x0
 
   useEffect(() => {
     if (!controls) return
     const aspect = size.width / Math.max(1, size.height)
     let toPos: Vector3
     let toTarget: Vector3
-    if (index < 0 || !slots[index]) {
-      // On wide screens the side panels hide ~40% of the width, so frame the arc into the middle.
+    if (!room) {
+      // On wide screens the side panels hide ~40% of the width: frame the building into the middle.
       const panels = size.width > 900
-      const f = Math.max(1.4, (panels ? 3.95 : 3) / aspect)
-      // Aimed a little above the mascots so the windows and the room behind them are in the picture.
-      toPos = new Vector3(0, 1.25 * f, 7.4 * f)
-      toTarget = new Vector3(0, 1.15, 0.6)
+      const f = Math.max(0.8, ((panels ? 1.75 : 1.2) / aspect) * (width / 35.6))
+      toPos = new Vector3(0, 24 * f, 24.5 * f)
+      toTarget = new Vector3(0, 0, 1.4)
     } else {
-      const slot = slots[index]
-      const base = new Vector3(slot.x, 0.12, slot.z)
-      const facing = new Vector3(Math.sin(slot.yaw), 0, Math.cos(slot.yaw))
-      toPos = base.clone().addScaledVector(facing, 2.75).add(new Vector3(0.35, 0.85, 0))
-      toTarget = base.clone().add(new Vector3(0, 0.74, 0))
+      const cx = (room.bounds.x0 + room.bounds.x1) / 2
+      const cz = (room.bounds.z0 + room.bounds.z1) / 2
+      const f = Math.max(1, 1.25 / aspect)
+      toPos = new Vector3(cx + 0.4, 8.2 * f, cz + 8.6 * f)
+      toTarget = new Vector3(cx, 0.2, cz - 0.2)
     }
     const instant = reducedMotion || first.current
     first.current = false
@@ -79,7 +82,7 @@ export function CameraRig() {
     }
     // Resizing should not re-fly the camera: size is read but deliberately not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, slots, controls, camera, reducedMotion])
+  }, [roomKey, width, controls, camera, reducedMotion])
 
   useEffect(() => {
     if (!controls) return

@@ -40,6 +40,8 @@ export interface Department {
 export interface Activity {
   id: number
   agentId: string
+  /** The agent that asked for this work (started the subagent, called the skill or connector). */
+  fromAgentId?: string | null
   project?: string | null
   hookEvent: string
   toolName: string | null

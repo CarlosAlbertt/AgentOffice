@@ -22,10 +22,16 @@ export function ActivityFeed() {
         <ol aria-live="polite" aria-relevant="additions">
           {activity.slice(0, 30).map((e) => {
             const who = agents.get(e.agentId)
+            const asker = e.fromAgentId ? agents.get(e.fromAgentId) : undefined
             return (
               <li key={e.id} style={{ ['--c' as string]: who?.color ?? '#6b7280', ['--s' as string]: STATUS_COLOR[e.status] }}>
                 <i className="dot" />
                 <div>
+                  {asker && (
+                    <>
+                      <b style={{ ['--c' as string]: asker.color }}>{asker.name}</b> →{' '}
+                    </>
+                  )}
                   <b>{who?.name ?? e.agentId}</b> {e.project && <span className="project">{e.project}</span>}{' '}
                   <span>{e.summary ?? e.hookEvent}</span>
                   <small className="muted"> · {timeAgo(e.createdAt, now)}</small>

@@ -1,5 +1,5 @@
 import { CanvasTexture, LinearFilter, RepeatWrapping, SRGBColorSpace } from 'three'
-import { ATLAS, ATLAS_SIZE, type Rect } from './atlas'
+import { ATLAS, ATLAS_SIZE, DEPARTMENT_SIGNS, type Rect, departmentSignRect } from './atlas'
 
 // Every texture of the office is drawn here at start-up: no image downloads, works offline.
 // A seeded random keeps the office identical on every visit.
@@ -103,7 +103,31 @@ function sign(g: CanvasRenderingContext2D, r: Rect, text: string) {
   })
 }
 
-export function atlasTexture() {
+/** Door sign of a department: wood, a stripe of its colour and its name. */
+function departmentSign(g: CanvasRenderingContext2D, r: Rect, name: string, color: string) {
+  inRect(g, r, (w, h) => {
+    g.fillStyle = '#5a3b28'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#f6efe2'
+    g.fillRect(6, 6, w - 12, h - 12)
+    g.fillStyle = color
+    g.fillRect(6, 6, 34, h - 12)
+    g.beginPath()
+    g.arc(w - 40, h / 2, 14, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#2f2a26'
+    g.textAlign = 'left'
+    g.textBaseline = 'middle'
+    let size = 64
+    do {
+      g.font = `bold ${size}px ${HAND}`
+      size -= 4
+    } while (g.measureText(name).width > w - 130 && size > 28)
+    g.fillText(name, 60, h / 2 + 4)
+  })
+}
+
+export function atlasTexture(departments: { name: string; color: string }[] = []) {
   const { c, g } = canvas(ATLAS_SIZE, ATLAS_SIZE)
   const rnd = seeded(42)
 
@@ -316,6 +340,7 @@ export function atlasTexture() {
   sign(g, ATLAS.signOcio, 'Ocio')
   sign(g, ATLAS.signCafe, 'Cafetería')
   sign(g, ATLAS.signPingPong, 'Ping-pong')
+  departments.slice(0, DEPARTMENT_SIGNS).forEach((d, i) => departmentSign(g, departmentSignRect(i), d.name, d.color))
 
   // Round rug under the mascots: soft concentric bands
   inRect(g, ATLAS.rugCenter, (w) => {

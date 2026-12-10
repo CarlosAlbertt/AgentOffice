@@ -4,15 +4,45 @@ import type { Activity, Agent, AgentStatus, Department } from '../types'
 // Offline showcase: a trimmed copy of the backend catalogue plus a scripted event generator.
 // Only used when the user turns demo mode on or the backend cannot be reached; the HUD says so.
 
-const DEPARTMENTS: [string, string, string, string, [string, string][]][] = [
-  ['orq', 'Orquestación', '#6b4eff', 'Maestro', [['claude', 'Claude'], ['plan', 'Plan']]],
-  ['inv', 'Investigación', '#1f6feb', 'Pista', [['explore', 'Explorador'], ['web-fetch', 'Lector web'], ['deep-research', 'Investigador']]],
-  ['ing', 'Ingeniería', '#16924d', 'Tuerca', [['general-purpose', 'Ingeniero'], ['web-artifacts', 'Maquetador'], ['skill-creator', 'Forjador']]],
-  ['cal', 'Calidad y seguridad', '#d92d3a', 'Visto', [['code-review', 'Revisor'], ['security-review', 'Auditor'], ['simplify', 'Refactorizador']]],
-  ['sop', 'Soporte y configuración', '#0b8590', 'Auri', [['guide', 'Mentor'], ['update-config', 'Configurador']]],
-  ['com', 'Comunicación', '#c92a7c', 'Buzón', [['gmail', 'Cartero'], ['atlassian', 'Gestor de proyectos']]],
-  ['doc', 'Documentos y diseño', '#f27420', 'Tinta', [['docs', 'Redactor'], ['pdf', 'PDF'], ['xlsx', 'Excel']]],
-  ['aut', 'Automatización', '#e0b000', 'Cuerda', [['loop', 'Programador'], ['sentinel', 'Centinela']]],
+type DemoAgent = [id: string, name: string, kind?: Agent['kind']]
+
+// Mirrors V4__business_departments.sql.
+const DEPARTMENTS: [string, string, string, string, DemoAgent[]][] = [
+  ['dir', 'Dirección', '#6b4eff', 'Maestro', [['claude', 'Claude'], ['plan', 'Plan'], ['atlassian', 'Gestor de proyectos', 'MCP']]],
+  ['dev', 'Programación', '#16924d', 'Tuerca', [
+    ['general-purpose', 'Ingeniero'], ['explore', 'Explorador'], ['web-artifacts', 'Maquetador', 'SKILL'], ['skill-creator', 'Forjador', 'SKILL'],
+    ['code-review', 'Revisor', 'SKILL'], ['security-review', 'Auditor', 'SKILL'], ['simplify', 'Refactorizador', 'SKILL'],
+  ]],
+  ['sis', 'Sistemas', '#0b8590', 'Auri', [
+    ['update-config', 'Ajustes', 'SKILL'], ['statusline', 'Configurador'], ['claude-api', 'Experto API', 'SKILL'], ['loop', 'Programador', 'SKILL'],
+    ['sentinel', 'Centinela', 'PLANNED'],
+  ]],
+  ['fin', 'Finanzas', '#d9a400', 'Cuenta', [['xlsx', 'Especialista Excel', 'SKILL'], ['dataviz', 'Analista visual', 'SKILL'], ['reports', 'Informador', 'PLANNED']]],
+  ['mkt', 'Marketing', '#c92a7c', 'Chispa', [
+    ['canvas', 'Diseñador', 'SKILL'], ['pptx', 'Especialista PowerPoint', 'SKILL'], ['deep-research', 'Investigador', 'SKILL'], ['web-fetch', 'Lector web'],
+    ['artifacts', 'Publicador', 'MCP'],
+  ]],
+  ['leg', 'Legal', '#8a5a3c', 'Sello', [['docx', 'Especialista Word', 'SKILL'], ['pdf', 'Especialista PDF', 'SKILL'], ['contracts', 'Notario', 'PLANNED']]],
+  ['ven', 'Ventas y clientes', '#f27420', 'Buzón', [['gmail', 'Cartero', 'MCP'], ['mail-drafter', 'Secretario de correo', 'PLANNED'], ['voice-desk', 'Recepcionista', 'PLANNED']]],
+  ['rrhh', 'Recursos humanos', '#1f6feb', 'Pista', [['guide', 'Mentor'], ['docs', 'Redactor', 'SKILL'], ['doc-writer', 'Documentalista', 'PLANNED']]],
+]
+
+/** Who plausibly asks whom: the main conversation delegates, engineers reach for skills and connectors. */
+const LINKS: [string, string, string][] = [
+  ['claude', 'general-purpose', 'Subagente en marcha'],
+  ['claude', 'explore', 'Buscando en el código'],
+  ['claude', 'plan', 'Diseñando el plan'],
+  ['claude', 'gmail', 'Gmail · create_draft'],
+  ['claude', 'pdf', 'Usando la skill pdf'],
+  ['general-purpose', 'xlsx', 'Usando la skill xlsx'],
+  ['general-purpose', 'code-review', 'Usando la skill code-review'],
+  ['general-purpose', 'claude-api', 'Usando la skill claude-api'],
+  ['plan', 'atlassian', 'Atlassian · getJiraIssue'],
+  ['explore', 'web-fetch', 'Leyendo docs.spring.io'],
+  ['deep-research', 'web-fetch', 'Leyendo 5 fuentes'],
+  ['dataviz', 'xlsx', 'Usando la skill xlsx'],
+  ['docs', 'docx', 'Usando la skill docx'],
+  ['canvas', 'artifacts', 'Publicando la maqueta'],
 ]
 
 const TASKS: Record<string, string[]> = {
@@ -21,7 +51,7 @@ const TASKS: Record<string, string[]> = {
   explore: ['Buscando en el código', 'Leyendo 12 ficheros'],
   'web-fetch': ['Leyendo docs.spring.io'],
   'deep-research': ['Comparando 5 fuentes'],
-  'general-purpose': ['Ejecutando npm', 'Editando Chibi.tsx'],
+  'general-purpose': ['Ejecutando npm', 'Editando Office.tsx'],
   'web-artifacts': ['Maquetando la página'],
   'skill-creator': ['Escribiendo SKILL.md'],
   'code-review': ['Revisando el diff'],
@@ -30,6 +60,13 @@ const TASKS: Record<string, string[]> = {
   guide: ['Consultando la documentación'],
   'update-config': ['Editando settings.json'],
   gmail: ['Gmail · create_draft', 'Gmail · search_threads'],
+  'claude-api': ['Consultando precios de modelos'],
+  statusline: ['Editando la barra de estado'],
+  canvas: ['Diseñando el cartel'],
+  pptx: ['Montando 12 diapositivas'],
+  artifacts: ['Publicando la página'],
+  docx: ['Redactando el contrato'],
+  dataviz: ['Dibujando la gráfica'],
   atlassian: ['Atlassian · getJiraIssue'],
   docs: ['Escribiendo el informe'],
   pdf: ['Generando PDF'],
@@ -50,14 +87,14 @@ export function demoCatalog(now = new Date()): Department[] {
     name,
     color,
     mascot,
-    agents: agents.map(([agentId, agentName]): Agent => {
-      const planned = agentId === 'sentinel'
+    agents: agents.map(([agentId, agentName, kind = 'SUBAGENT']): Agent => {
+      const planned = kind === 'PLANNED'
       return {
         id: agentId,
         name: agentName,
         handle: agentId,
         departmentId: id,
-        kind: planned ? 'PLANNED' : 'SUBAGENT',
+        kind,
         status: planned ? 'OFFLINE' : 'IDLE',
         currentTask: null,
         statusChangedAt: at,
@@ -74,12 +111,24 @@ export interface DemoSink {
 
 const pick = <T,>(items: T[], random: () => number): T => items[Math.floor(random() * items.length)]
 
-/** One scripted step: a random live agent changes state in one of the sessions. Exposed for tests. */
+/**
+ * One scripted step: a random live agent changes state in one of the sessions. About one step in
+ * four is one agent asking another for something, as the backend reports it. Exposed for tests.
+ */
 export function demoStep(departments: Department[], seq: number, random: () => number = Math.random): [Agent, Activity] | null {
   const live = departments.flatMap((d) => d.agents).filter((a) => a.kind !== 'PLANNED')
   if (live.length === 0) return null
-  const target = pick(live, random)
   const [key, project] = pick(SESSIONS, random)
+  if (random() < 0.25) {
+    const [from, to, task] = pick(LINKS, random)
+    const target = live.find((a) => a.id === to)
+    if (target && live.some((a) => a.id === from)) {
+      const at = new Date().toISOString()
+      const agent = withSession(target, { key, project, status: 'WORKING', currentTask: task, statusChangedAt: at })
+      return [agent, { id: seq, agentId: to, fromAgentId: from, project, hookEvent: 'PreToolUse', toolName: null, summary: task, status: 'WORKING', createdAt: at }]
+    }
+  }
+  const target = pick(live, random)
   const current = sessionsOf(target).find((s) => s.key === key)?.status ?? 'IDLE'
   const roll = random()
   // Mostly work, sometimes a permission prompt or a failure, and agents rest in between.

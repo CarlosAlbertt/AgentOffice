@@ -14,7 +14,7 @@ const agent = (sessions?: AgentSession[]): Agent => ({
   id: 'claude',
   name: 'Claude',
   handle: 'claude',
-  departmentId: 'orq',
+  departmentId: 'dir',
   kind: 'SUBAGENT',
   status: 'IDLE',
   currentTask: null,

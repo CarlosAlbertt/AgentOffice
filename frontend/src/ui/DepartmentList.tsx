@@ -7,7 +7,7 @@ import { StatusDot } from './StatusDot'
 export function DepartmentList() {
   const departments = useOffice((s) => s.departments)
   const focusId = useOffice((s) => s.focusId)
-  const poke = useOffice((s) => s.poke)
+  const focus = useOffice((s) => s.focus)
 
   return (
     <nav className="panel dept-list" aria-label="Departamentos">
@@ -16,6 +16,7 @@ export function DepartmentList() {
         {departments.map((d) => {
           const status = departmentStatus(d.agents)
           const busy = countBusy(d.agents)
+          const live = d.agents.filter((a) => a.kind !== 'PLANNED').length
           return (
             <li key={d.id}>
               <button
@@ -23,12 +24,14 @@ export function DepartmentList() {
                 className="dept"
                 style={{ ['--c' as string]: d.color }}
                 aria-current={focusId === d.id}
-                onClick={() => poke(d.id)}
+                onClick={() => focus(d.id)}
               >
                 <MascotChip color={d.color} eye={personaFor(d.id).eye} />
                 <span className="dept-text">
-                  <b>{d.mascot}</b>
-                  <small>{d.name}</small>
+                  <b>{d.name}</b>
+                  <small>
+                    {live} {live === 1 ? 'agente' : 'agentes'} · {d.mascot}
+                  </small>
                 </span>
                 <span className="dept-state" title={STATUS_LABEL[status]}>
                   {busy > 0 && <span className="badge">{busy}</span>}
@@ -39,7 +42,7 @@ export function DepartmentList() {
           )
         })}
       </ul>
-      <p className="hint">Clic en una mascota para acercarte · ← → para recorrer · Esc para volver</p>
+      <p className="hint">Clic en un departamento o en un agente para entrar · ← → para recorrer · Esc para volver</p>
     </nav>
   )
 }

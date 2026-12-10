@@ -19,7 +19,9 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three'
-import { ROOM, type RoomMaterials, buildRoom } from './buildRoom'
+import type { Building } from '../../domain/building'
+import { type DepartmentLook, buildBuilding } from './buildBuilding'
+import type { WorldMaterials } from './kit'
 import { createDaylight, daylightFor } from './daylight'
 import { shownDate, useDayTime } from './dayTime'
 import { madridTime, sunPosition } from './sun'
@@ -98,14 +100,15 @@ void main() {
 }`
 
 const HORIZON_Y = 0.5
-const SKY_Z = -16
-const CITY_Z = -13
+const SKY_Z = -22
+const CITY_Z = -17
 const RAD = Math.PI / 180
+const MOONLIGHT = new Color('#3a4a6e').multiplyScalar(0.55)
 
 /** Where a body at (azimuth, elevation) appears on the sky plane seen through the south windows. */
 function skyPoint(azimuth: number, elevation: number, out: { x: number; y: number }) {
   const across = Math.max(-1.3, Math.min(1.3, (((azimuth - 180 + 540) % 360) - 180) / 110))
-  out.x = across * 11
+  out.x = across * 18
   out.y = HORIZON_Y + 0.25 + elevation * 0.12
   return out
 }
@@ -116,15 +119,15 @@ function points(positions: Vector3[], material: PointsMaterial) {
   return new Points(geometry, material)
 }
 
-function createWorld() {
-  const atlas = atlasTexture()
+function createWorld(building: Building, departments: (DepartmentLook & { name: string })[]) {
+  const atlas = atlasTexture(departments)
   const floor = floorTexture()
-  floor.repeat.set((2 * ROOM.halfWidth) / 4, (ROOM.front - ROOM.back) / 4)
+  floor.repeat.set((building.bounds.x1 - building.bounds.x0) / 4, (building.bounds.z1 - building.bounds.z0) / 4)
   const glow = glowTexture()
   const rays = raysTexture()
   const skyline = skylineTexture()
 
-  const mats: RoomMaterials = {
+  const mats: WorldMaterials = {
     surface: new MeshBasicMaterial({ vertexColors: true }),
     matte: new MeshLambertMaterial({ vertexColors: true }),
     glossy: new MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.05 }),
@@ -144,7 +147,7 @@ function createWorld() {
       toneMapped: false,
     }),
   }
-  const room = buildRoom(mats)
+  const room = buildBuilding(mats, building, departments)
 
   const sky = new ShaderMaterial({
     vertexShader: SKY_VERTEX,
@@ -173,8 +176,8 @@ function createWorld() {
       uLights: { value: 0 },
     },
   })
-  const skyGeometry = new PlaneGeometry(90, 40)
-  const cityGeometry = new PlaneGeometry(48, 6)
+  const skyGeometry = new PlaneGeometry(160, 60)
+  const cityGeometry = new PlaneGeometry(90, 8)
 
   const glowMaterial = (size: number) =>
     new PointsMaterial({
@@ -215,7 +218,7 @@ class WorldDriver {
   private applied = Number.NaN
   private readonly daylight = createDaylight()
   private readonly dayPos = new Vector3()
-  private readonly nightPos = new Vector3(2, 12, 7)
+  private readonly nightPos = new Vector3(4, 24, 14)
   private readonly spot = { x: 0, y: 0 }
   private readonly tint = new Color()
   private readonly light = new Color()
@@ -280,8 +283,8 @@ class WorldDriver {
     if (key) {
       const az = this.azimuth * RAD
       const el = Math.max(4, this.elevation) * RAD
-      // Artistic, not physical: the sun sweeps left to right but always lights the mascots' faces.
-      this.dayPos.set(-Math.sin(az) * Math.cos(el) * 14, 3 + Math.sin(el) * 14, 9)
+      // Artistic, not physical: the sun sweeps left to right but always lights the agents' faces.
+      this.dayPos.set(-Math.sin(az) * Math.cos(el) * 28, 6 + Math.sin(el) * 28, 18)
       key.position.lerpVectors(this.dayPos, this.nightPos, d.keyInterior)
       key.color.copy(d.key)
       key.intensity = d.keyIntensity
@@ -295,12 +298,13 @@ class WorldDriver {
       hemi.groundColor.copy(d.hemiGround)
       hemi.intensity = d.hemiIntensity
     }
-    // Unlit walls: reproduce what a Lambert wall facing the room would get (irradiance / π).
+    // Unlit outdoors: what a Lambert surface facing the sky would get (irradiance / π) by day; at
+    // night the interior lamps do not reach it, only a little blue moonlight.
     const surface = (world.mats.surface as MeshBasicMaterial).color
-    surface.copy(d.hemiSky).add(this.light.copy(d.hemiGround)).multiplyScalar(0.5 * d.hemiIntensity)
-    if (key) surface.add(this.light.copy(d.key).multiplyScalar(d.keyIntensity * Math.max(0, key.position.z / key.position.length())))
-    surface.add(this.light.set('#ffb867').multiplyScalar(d.lamps * 0.3))
-    surface.multiplyScalar(1 / Math.PI)
+    const day = 1 - d.keyInterior
+    surface.copy(d.hemiSky).multiplyScalar(d.hemiIntensity)
+    if (key) surface.add(this.light.copy(d.key).multiplyScalar(d.keyIntensity * Math.max(0, key.position.y / key.position.length())))
+    surface.multiplyScalar(day / Math.PI).add(this.light.copy(MOONLIGHT).multiplyScalar(1 - day))
 
     for (const light of lamps) if (light) light.intensity = d.lamps * 5
     ;(world.mats.shade as MeshLambertMaterial).emissiveIntensity = d.lamps * 0.95
@@ -320,17 +324,19 @@ class WorldDriver {
 }
 
 interface Props {
+  building: Building
+  departments: (DepartmentLook & { name: string })[]
   shadows: boolean
   lampLights: boolean
   reducedMotion: boolean
 }
 
 /**
- * The office around the mascots, lit by Madrid's real sun: dawn, day, sunset and a cosy night with
+ * The office building, lit by Madrid's real sun: dawn, day, sunset and a cosy night with
  * lamps and string lights. Light and colours are recomputed from the sun's elevation each frame
  * (cheap: a handful of uniforms), geometry never changes.
  */
-export function OfficeWorld({ shadows, lampLights, reducedMotion }: Props) {
+export function OfficeWorld({ building, departments, shadows, lampLights, reducedMotion }: Props) {
   const scene = useThree((s) => s.scene)
   const key = useRef<DirectionalLight>(null)
   const fill = useRef<DirectionalLight>(null)
@@ -338,7 +344,8 @@ export function OfficeWorld({ shadows, lampLights, reducedMotion }: Props) {
   const loungeLight = useRef<PointLight>(null)
   const cafeLight = useRef<PointLight>(null)
 
-  const world = useMemo(() => createWorld(), [])
+  // Rebuilt only when the floor plan changes (a department or an agent added or removed).
+  const world = useMemo(() => createWorld(building, departments), [building, departments])
   const driver = useMemo(() => new WorldDriver(world), [world])
 
   useEffect(
@@ -372,25 +379,25 @@ export function OfficeWorld({ shadows, lampLights, reducedMotion }: Props) {
         ref={key}
         castShadow={shadows}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-12}
-        shadow-camera-right={12}
-        shadow-camera-top={12}
-        shadow-camera-bottom={-12}
+        shadow-camera-left={-26}
+        shadow-camera-right={26}
+        shadow-camera-top={18}
+        shadow-camera-bottom={-18}
         shadow-camera-near={1}
-        shadow-camera-far={45}
+        shadow-camera-far={90}
         shadow-bias={-0.0005}
         shadow-normalBias={0.02}
       />
       <directionalLight ref={fill} position={[0, 6, -14]} />
       {lampLights && (
         <>
-          <pointLight ref={loungeLight} position={world.room.loungeLamp} color="#ffb867" distance={7} decay={2} intensity={0} />
-          <pointLight ref={cafeLight} position={world.room.cafeLamp} color="#ffb867" distance={6} decay={2} intensity={0} />
+          <pointLight ref={loungeLight} position={world.room.loungeLamp} color="#ffb867" distance={8} decay={2} intensity={0} />
+          <pointLight ref={cafeLight} position={world.room.cafeLamp} color="#ffb867" distance={8} decay={2} intensity={0} />
         </>
       )}
       <primitive object={world.room.root} />
       <mesh geometry={world.skyGeometry} material={world.sky} position={[0, 12, SKY_Z]} />
-      <mesh geometry={world.cityGeometry} material={world.city} position={[0, -1.6 + 3, CITY_Z]} />
+      <mesh geometry={world.cityGeometry} material={world.city} position={[0, -1.6 + 4, CITY_Z]} />
       <primitive object={world.bulbGlow} />
       <primitive object={world.lampGlow} />
     </>

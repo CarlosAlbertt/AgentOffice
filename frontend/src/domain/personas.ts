@@ -1,5 +1,5 @@
-// Look and personality of each department's mascot. Colours come from the backend catalogue;
-// everything else is art direction and lives here, keyed by department id.
+// Look and personality of each department's mascot (its badge in the panels). Colours come from
+// the backend catalogue; everything else is art direction and lives here, keyed by department id.
 
 export type Ears = 'pods' | 'antenna' | 'antenna1' | 'bunny' | 'cat' | 'dish' | 'headset'
 export type Hat = 'none' | 'hardhat' | 'beanie'
@@ -30,53 +30,53 @@ export interface Persona {
 }
 
 export const PERSONAS: Record<string, Persona> = {
-  orq: {
+  dir: {
     eye: '#d2c6ff', ears: 'pods', hat: 'none', prop: 'baton', icon: 'star', eyes: 'round', mouth: 'smile', quirk: 'conduct',
     energy: 3, curiosity: 3, formality: 5,
     trait: 'Calma y orden. Nunca corre, pero todo el mundo sabe qué tiene que hacer.',
     phrase: 'Cada uno a lo suyo, yo coordino.', gesture: 'Dirige con la batuta',
   },
-  inv: {
+  rrhh: {
     eye: '#b4dcff', ears: 'antenna', hat: 'none', prop: 'lens', icon: 'search', eyes: 'wide', mouth: 'o', quirk: 'peek',
     energy: 4, curiosity: 5, formality: 2,
-    trait: 'Curiosidad sin remedio: todo lo mira dos veces y muy de cerca.',
-    phrase: '¿Y esto de dónde sale?', gesture: 'Se asoma con la lupa hacia ti',
+    trait: 'Paciencia de mentor: siempre tiene una guía a mano para el recién llegado.',
+    phrase: '¿Te enseño cómo se hace?', gesture: 'Se asoma con la lupa hacia ti',
   },
-  ing: {
+  dev: {
     eye: '#bdf7cf', ears: 'pods', hat: 'hardhat', prop: 'wrench', icon: 'code', eyes: 'round', mouth: 'grin', quirk: 'tap',
     energy: 4, curiosity: 3, formality: 2,
     trait: 'Manos a la obra. Si algo se rompe, ya tiene la llave en la mano.',
     phrase: 'Dame cinco minutos y compila.', gesture: 'Golpea la llave contra la palma',
   },
-  cal: {
+  leg: {
     eye: '#ffc9cc', ears: 'bunny', hat: 'none', prop: 'clipboard', icon: 'shield', eyes: 'round', mouth: 'flat', quirk: 'check',
     energy: 2, curiosity: 4, formality: 5,
-    trait: 'Exigencia y detalle. Las orejas se le ponen de punta ante un fallo.',
-    phrase: 'Esto no pasa sin test.', gesture: 'Repasa la lista y asiente',
+    trait: 'Exigencia y detalle. Las orejas se le ponen de punta ante una cláusula dudosa.',
+    phrase: 'Esto no se firma sin revisar.', gesture: 'Repasa la lista y asiente',
   },
-  sop: {
+  sis: {
     eye: '#aef3f5', ears: 'headset', hat: 'none', prop: 'none', icon: 'chat', eyes: 'happy', mouth: 'grin', quirk: 'wave',
     energy: 5, curiosity: 3, formality: 3,
     trait: 'Amabilidad pura: saluda a todo el que pasa por delante.',
     phrase: '¡Hola! ¿En qué te ayudo?', gesture: 'Te saluda con la mano',
   },
-  com: {
+  ven: {
     eye: '#ffc8e4', ears: 'dish', hat: 'none', prop: 'envelope', icon: 'mail', eyes: 'round', mouth: 'smile', quirk: 'chat',
     energy: 4, curiosity: 4, formality: 3,
-    trait: 'Siempre conectado y con un mensaje pendiente para alguien.',
+    trait: 'Siempre conectado y con un cliente pendiente de respuesta.',
     phrase: 'Te dejo un borrador, ¿lo envío?', gesture: 'Habla sin parar mientras gira la antena',
   },
-  doc: {
+  mkt: {
     eye: '#ffd8bb', ears: 'cat', hat: 'beanie', prop: 'pencil', icon: 'pen', eyes: 'round', mouth: 'cat', quirk: 'write',
     energy: 2, curiosity: 4, formality: 4,
     trait: 'Calma creativa. Escribe en el aire mientras piensa.',
-    phrase: 'Déjame que lo maquete bonito.', gesture: 'Garabatea con el lápiz',
+    phrase: 'Déjame que lo deje bonito para la campaña.', gesture: 'Garabatea con el lápiz',
   },
-  aut: {
+  fin: {
     eye: '#fff3b0', ears: 'antenna1', hat: 'none', prop: 'key', icon: 'loop', eyes: 'happy', mouth: 'grin', quirk: 'bounce',
     energy: 5, curiosity: 2, formality: 2,
-    trait: 'Energía infinita: lleva una llave de cuerda en la espalda y no para.',
-    phrase: '¡Otra vez! ¿Lo repito cada hora?', gesture: 'Da saltitos al ritmo de la llave',
+    trait: 'Cuadra cada céntimo y lleva la llave de la caja fuerte a la espalda.',
+    phrase: '¿Cuánto nos cuesta cada ejecución?', gesture: 'Da saltitos al ritmo de la llave',
   },
 }
 

@@ -1,6 +1,6 @@
 # ADR 002 · Mascotas mecha chibi procedurales
 
-- **Estado:** aceptado · 2026-12-10
+- **Estado:** aceptado · 2026-12-10 · en escena, sustituido por los chibis ligeros instanciados del [ADR 005](005-edificio-y-ecosistema.md); la mascota sigue como insignia del departamento en los paneles
 
 ## Contexto
 Se quería una mezcla de robot y humanoide con personalidad, una mascota por departamento, que exprese estados (trabajando, esperando, error, libre) de un vistazo.

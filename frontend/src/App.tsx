@@ -67,14 +67,14 @@ function useKeyboardFocus() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
-      const { departments, focusId, focus, poke } = useOffice.getState()
+      const { departments, focusId, focus } = useOffice.getState()
       if (e.key === 'Escape') return focus(null)
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
       if (departments.length === 0) return
       const n = departments.length
       const i = departments.findIndex((d) => d.id === focusId)
       const next = i < 0 ? 0 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n
-      poke(departments[next].id)
+      focus(departments[next].id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
