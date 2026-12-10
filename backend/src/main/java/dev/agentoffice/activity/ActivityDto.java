@@ -7,6 +7,8 @@ import java.time.Instant;
 public record ActivityDto(
         Long id,
         String agentId,
+        /** The agent that asked for this work, when another agent did. */
+        String fromAgentId,
         String project,
         String hookEvent,
         String toolName,
@@ -18,6 +20,7 @@ public record ActivityDto(
         return new ActivityDto(
                 event.getId(),
                 event.getAgentId(),
+                event.getFromAgentId(),
                 event.getProject(),
                 event.getHookEvent(),
                 event.getToolName(),

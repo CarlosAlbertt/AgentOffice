@@ -14,6 +14,8 @@ import dev.agentoffice.catalog.AgentStatus;
  * @param toolName   tool involved, if any
  * @param endsTurn   true when the main conversation's turn ended: unfinished work of the session is over
  * @param endsSession true when the Claude Code session closed: its per-agent states are dropped
+ * @param requestedBy routing key of the agent that asked for this work (the main conversation that
+ *                    starts a subagent, the agent that calls a skill or connector), or {@code null}
  */
 public record HookSignal(
         String routingKey,
@@ -24,7 +26,14 @@ public record HookSignal(
         String summary,
         String toolName,
         boolean endsTurn,
-        boolean endsSession) {
+        boolean endsSession,
+        String requestedBy) {
 
     public static final String MAIN_AGENT = "claude";
+
+    /** The same signal, noting who asked for it (ignored when it is the agent itself). */
+    public HookSignal requestedBy(String requester) {
+        String by = requester == null || requester.equals(routingKey) ? null : requester;
+        return new HookSignal(routingKey, sessionId, project, hookEvent, status, summary, toolName, endsTurn, endsSession, by);
+    }
 }

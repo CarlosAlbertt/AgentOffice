@@ -108,6 +108,19 @@ class ClaudeHookMapperTest {
     }
 
     @Test
+    void recordsWhoAskedForTheWork() {
+        assertThat(mapper.map(event("SubagentStart", "agent_id", "a-1", "agent_type", "Explore")).orElseThrow().requestedBy())
+                .isEqualTo("claude");
+        assertThat(mapper.map(event("PreToolUse", "tool_name", "Skill", "tool_input", Map.of("skill", "xlsx"))).orElseThrow().requestedBy())
+                .isEqualTo("claude");
+        assertThat(mapper.map(event("PreToolUse", "agent_id", "a-1", "agent_type", "general-purpose",
+                "tool_name", "mcp__gmail__send_message")).orElseThrow().requestedBy()).isEqualTo("general-purpose");
+        // A built-in tool is the agent's own work: nobody else asked
+        assertThat(mapper.map(event("PreToolUse", "tool_name", "Read")).orElseThrow().requestedBy()).isNull();
+        assertThat(mapper.map(event("Stop")).orElseThrow().requestedBy()).isNull();
+    }
+
+    @Test
     void sessionEndEndsTheTurnAndTheSession() {
         HookSignal signal = mapper.map(event("SessionEnd")).orElseThrow();
 

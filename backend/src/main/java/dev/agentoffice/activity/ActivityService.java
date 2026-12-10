@@ -90,8 +90,9 @@ public class ActivityService {
 
         List<AgentDto> changed = recount(locked, now);
         AgentStatus logged = signal.status() == null ? agent.getStatus() : signal.status();
-        AgentEvent saved = events.save(new AgentEvent(agentId, signal.sessionId(), signal.project(), signal.hookEvent(),
-                signal.toolName(), signal.summary(), logged, now));
+        String requester = requester(signal.requestedBy(), agentId);
+        AgentEvent saved = events.save(new AgentEvent(agentId, requester, signal.sessionId(), signal.project(),
+                signal.hookEvent(), signal.toolName(), signal.summary(), logged, now));
         publisher.publishEvent(new OfficeUpdate(changed, ActivityDto.from(saved)));
         return changed.stream().filter(a -> a.id().equals(agentId)).findFirst()
                 .orElseGet(() -> AgentDto.from(agent, sessions.statesOf(agentId)));
@@ -159,6 +160,14 @@ public class ActivityService {
             publisher.publishEvent(new OfficeUpdate(changed, null));
         }
         return changed.size();
+    }
+
+    /** Unlike the target, an unknown requester is dropped: a wrong arrow is worse than none. */
+    private String requester(String routingKey, String target) {
+        if (routingKey == null) {
+            return null;
+        }
+        return aliases.findById(routingKey).map(AgentAlias::getAgentId).filter(id -> !id.equals(target)).orElse(null);
     }
 
     /** Unknown names fall back to the main conversation, so no event is lost. */

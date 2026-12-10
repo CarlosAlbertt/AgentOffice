@@ -29,11 +29,11 @@ class ActivityFlowIntegrationTest {
     AgentRepository agents;
 
     private static HookSignal signal(String key, String session, String event, AgentStatus status, boolean endsTurn) {
-        return new HookSignal(key, session, "proj-" + session, event, status, event + " " + session, null, endsTurn, false);
+        return new HookSignal(key, session, "proj-" + session, event, status, event + " " + session, null, endsTurn, false, null);
     }
 
     private static HookSignal sessionEnd(String session) {
-        return new HookSignal("claude", session, null, "SessionEnd", AgentStatus.IDLE, "Sesión cerrada", null, true, true);
+        return new HookSignal("claude", session, null, "SessionEnd", AgentStatus.IDLE, "Sesión cerrada", null, true, true, null);
     }
 
     private AgentStatus statusOf(String agentId) {
@@ -86,6 +86,17 @@ class ActivityFlowIntegrationTest {
         assertThat(activity.apply(signal("explore", "s-new", "SubagentStop", AgentStatus.IDLE, false)).sessions())
                 .hasSize(1);
         activity.apply(sessionEnd("s-new"));
+    }
+
+    @Test
+    void recordsWhoAskedAndPutsAgentsInBusinessDepartments() {
+        activity.apply(signal("xlsx", "s-req", "PreToolUse", AgentStatus.WORKING, false).requestedBy("general-purpose"));
+        activity.apply(signal("pdf", "s-req", "PreToolUse", AgentStatus.WORKING, false).requestedBy("no-such-agent"));
+
+        assertThat(activity.recent(2)).extracting(ActivityDto::fromAgentId).containsExactly(null, "general-purpose");
+        assertThat(agents.findById("xlsx").orElseThrow().getDepartmentId()).isEqualTo("fin");
+        assertThat(agents.findById("general-purpose").orElseThrow().getDepartmentId()).isEqualTo("dev");
+        activity.apply(sessionEnd("s-req"));
     }
 
     @Test

@@ -19,6 +19,9 @@ import static dev.agentoffice.hooks.HookSignal.MAIN_AGENT;
  *   <li>the {@code Skill} tool is attributed to the skill's agent;</li>
  *   <li>anything else belongs to the main conversation ({@value HookSignal#MAIN_AGENT}).</li>
  * </ul>
+ * When one agent puts another to work (the main conversation starts a subagent, an agent calls a
+ * skill or a connector) the signal records who asked: the office shows it as a visit between desks.
+ * <p>
  * Events that say nothing useful for the office (for example a successful built-in tool) return empty.
  */
 @Component
@@ -41,7 +44,7 @@ public class ClaudeHookMapper {
             case "SessionStart" -> signal(project, MAIN_AGENT, session, event, AgentStatus.IDLE, "Sesión iniciada", null, false);
             case "UserPromptSubmit" -> signal(project, actor, session, event, AgentStatus.WORKING, "Pensando en tu petición", null, false);
             case "PreToolUse" -> signal(project, toolActor(tool, input, actor), session, event, AgentStatus.WORKING,
-                    ToolDescriber.describe(tool, input), tool, false);
+                    ToolDescriber.describe(tool, input), tool, false).requestedBy(actor);
             case "PostToolUse" -> isMcp(tool)
                     ? signal(project, toolActor(tool, input, actor), session, event, AgentStatus.IDLE,
                     "Terminado: " + ToolDescriber.shortName(tool), tool, false)
@@ -51,11 +54,12 @@ public class ClaudeHookMapper {
             case "PermissionRequest" -> signal(project, toolActor(tool, input, actor), session, event, AgentStatus.WAITING,
                     "Pide permiso: " + ToolDescriber.describe(tool, input), tool, false);
             case "Notification" -> notification(payload, project, session, event);
-            case "SubagentStart" -> signal(project, actor, session, event, AgentStatus.WORKING, "Subagente en marcha", null, false);
+            case "SubagentStart" -> signal(project, actor, session, event, AgentStatus.WORKING, "Subagente en marcha", null, false)
+                    .requestedBy(MAIN_AGENT);
             case "SubagentStop" -> signal(project, actor, session, event, AgentStatus.IDLE, "Subagente terminado", null, false);
             case "Stop" -> signal(project, MAIN_AGENT, session, event, AgentStatus.IDLE, "Turno terminado", null, true);
             case "StopFailure" -> signal(project, MAIN_AGENT, session, event, AgentStatus.ERROR, "Error de la API", null, true);
-            case "SessionEnd" -> new HookSignal(MAIN_AGENT, session, project, event, AgentStatus.IDLE, "Sesión cerrada", null, true, true);
+            case "SessionEnd" -> new HookSignal(MAIN_AGENT, session, project, event, AgentStatus.IDLE, "Sesión cerrada", null, true, true, null);
             default -> null;
         });
     }
@@ -123,6 +127,6 @@ public class ClaudeHookMapper {
 
     private static HookSignal signal(String project, String key, String session, String event, AgentStatus status,
                                      String summary, String tool, boolean endsTurn) {
-        return new HookSignal(key, session, project, event, status, ToolDescriber.clean(summary), tool, endsTurn, false);
+        return new HookSignal(key, session, project, event, status, ToolDescriber.clean(summary), tool, endsTurn, false, null);
     }
 }
