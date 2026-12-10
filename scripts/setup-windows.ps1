@@ -29,7 +29,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $installer = Join-Path $root 'hooks\install.mjs'
 $forwarder = Join-Path $root 'hooks\forward-event.mjs'
-$backend = 'http://localhost:8080'
+# IPv4 on purpose: compose publishes on 127.0.0.1 and 'localhost' may resolve to ::1 first.
+$backend = 'http://127.0.0.1:8080'
 
 function Step([string]$Message) { Write-Host "`n==> $Message" -ForegroundColor Cyan }
 function Fail([string]$Message) { Write-Host "ERROR: $Message" -ForegroundColor Red; exit 1 }
@@ -103,17 +104,32 @@ try {
     Pop-Location
 }
 
-Step 'Esperando al backend'
+Step 'Esperando al backend (hasta 3 minutos)'
 $up = $false
-for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+$lastError = ''
+$deadline = (Get-Date).AddMinutes(3)
+while (-not $up -and (Get-Date) -lt $deadline) {
     try {
-        $health = Invoke-RestMethod -Uri "$backend/actuator/health" -TimeoutSec 2
+        $health = Invoke-RestMethod -Uri "$backend/actuator/health" -TimeoutSec 3 -ErrorAction Stop
         $up = $health.status -eq 'UP'
+        if (-not $up) { $lastError = "estado $($health.status)" }
     } catch {
-        Start-Sleep -Seconds 2
+        $lastError = $_.Exception.Message
     }
+    if (-not $up) { Write-Host '.' -NoNewline; Start-Sleep -Seconds 3 }
 }
-if (-not $up) { Fail 'El backend no responde tras 2 minutos. Mira: docker compose logs backend' }
+Write-Host ''
+if (-not $up) {
+    Write-Host "Ultimo error: $lastError" -ForegroundColor Yellow
+    Push-Location $root
+    try {
+        docker compose ps
+        docker compose logs backend --tail 30
+    } finally {
+        Pop-Location
+    }
+    Fail 'El backend no responde desde Windows. Arriba tienes el estado de los contenedores y el log del backend.'
+}
 Write-Host 'Backend UP'
 
 Step 'Prueba de extremo a extremo (hook -> backend)'

@@ -1,7 +1,7 @@
 # Local stack: PostgreSQL + Spring Boot backend + nginx serving the 3D frontend.
 #   cp .env.example .env   (and set the secrets)
 #   docker compose up --build
-# Open http://localhost:8081 . Claude Code hooks post to http://localhost:8080/api/hooks/claude-code
+# Open http://localhost:8081 . Claude Code hooks post to http://127.0.0.1:8080/api/hooks/claude-code
 services:
   db:
     image: postgres:17-alpine

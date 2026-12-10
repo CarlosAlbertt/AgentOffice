@@ -8,12 +8,13 @@
 //
 // It must never get in Claude's way: no output, a short timeout, and always exit code 0.
 // Configuration (environment variables):
-//   AGENT_OFFICE_URL    default http://localhost:8080/api/hooks/claude-code
+//   AGENT_OFFICE_URL    default http://127.0.0.1:8080/api/hooks/claude-code
 //   AGENT_OFFICE_TOKEN  shared secret, must match the backend's AGENT_OFFICE_HOOK_TOKEN
 
 import { basename } from 'node:path'
 
-const URL_DEFAULT = 'http://localhost:8080/api/hooks/claude-code'
+// IPv4 on purpose: compose publishes on 127.0.0.1 and Node 18 may try ::1 for "localhost" without falling back.
+const URL_DEFAULT = 'http://127.0.0.1:8080/api/hooks/claude-code'
 const TIMEOUT_MS = 1500
 const MAX_STDIN_BYTES = 1024 * 1024
 
