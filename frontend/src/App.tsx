@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { fetchActivity, fetchDepartments } from './api/client'
+import { openStream } from './api/stream'
+import { demoCatalog, startDemo } from './demo/demoFeed'
+import { Office } from './scene/Office'
+import { useOffice } from './store/officeStore'
+import { ActivityFeed } from './ui/ActivityFeed'
+import { DepartmentDetail } from './ui/DepartmentDetail'
+import { DepartmentList } from './ui/DepartmentList'
+import { TopBar } from './ui/TopBar'
+
+const startsInDemo = () => new URLSearchParams(window.location.search).has('demo')
+
+/** Loads the catalogue, then follows the live stream; resyncs the snapshot after every reconnect. */
+function useLiveOffice(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return
+    const store = useOffice.getState()
+    const controller = new AbortController()
+    let loading: Promise<void> | null = null
+
+    const resync = () => {
+      loading ??= Promise.all([fetchDepartments(controller.signal), fetchActivity(40, controller.signal)])
+        .then(([departments, activity]) => {
+          store.setCatalog(departments)
+          store.setActivity(activity)
+          store.setError(null)
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return
+          store.setError(err instanceof Error ? err.message : String(err))
+        })
+        .finally(() => {
+          loading = null
+        })
+    }
+
+    resync()
+    const close = openStream({
+      onAgent: store.applyAgent,
+      onActivity: store.pushActivity,
+      onState: store.setConnection,
+      onReady: resync,
+    })
+    return () => {
+      controller.abort()
+      close()
+    }
+  }, [enabled])
+}
+
+function useDemo(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return
+    const store = useOffice.getState()
+    store.setCatalog(demoCatalog())
+    store.setActivity([])
+    store.setError(null)
+    store.setConnection('demo')
+    return startDemo(store, () => useOffice.getState().departments)
+  }, [enabled])
+}
+
+function useKeyboardFocus() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
+      const { departments, focusId, focus, poke } = useOffice.getState()
+      if (e.key === 'Escape') return focus(null)
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+      if (departments.length === 0) return
+      const n = departments.length
+      const i = departments.findIndex((d) => d.id === focusId)
+      const next = i < 0 ? 0 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n
+      poke(departments[next].id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+export default function App() {
+  const [demo, setDemo] = useState(startsInDemo)
+  const departments = useOffice((s) => s.departments)
+  const focusId = useOffice((s) => s.focusId)
+  const error = useOffice((s) => s.error)
+  const focused = departments.find((d) => d.id === focusId)
+  const wasDemo = useRef(demo)
+
+  useLiveOffice(!demo)
+  useDemo(demo)
+  useKeyboardFocus()
+
+  const toggleDemo = useCallback(() => setDemo((d) => !d), [])
+  useEffect(() => {
+    // Leaving the demo must not leave simulated agents on screen.
+    if (wasDemo.current && !demo) useOffice.getState().setCatalog([])
+    wasDemo.current = demo
+  }, [demo])
+
+  return (
+    <div className="app">
+      <Office />
+      <TopBar demo={demo} onToggleDemo={toggleDemo} />
+      {error && !demo && (
+        <div className="banner" role="alert">
+          <b>No hay conexión con el backend.</b> <span className="muted">{error}</span>
+          <button type="button" className="btn" onClick={() => setDemo(true)}>
+            Ver demo con datos simulados
+          </button>
+        </div>
+      )}
+      <aside className="side side--left">
+        <DepartmentList />
+      </aside>
+      <aside className="side side--right">{focused ? <DepartmentDetail department={focused} /> : <ActivityFeed />}</aside>
+    </div>
+  )
+}

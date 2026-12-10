@@ -1,0 +1,49 @@
+import { useMemo } from 'react'
+import { useOffice } from '../store/officeStore'
+import type { ConnectionState } from '../types'
+
+const CONNECTION: Record<ConnectionState, [string, string]> = {
+  connecting: ['Conectando…', '#6b7280'],
+  live: ['En directo', '#16a34a'],
+  reconnecting: ['Reconectando…', '#d97706'],
+  offline: ['Sin conexión', '#dc2626'],
+  demo: ['Demo · datos simulados', '#8b5cf6'],
+}
+
+export function TopBar({ demo, onToggleDemo }: { demo: boolean; onToggleDemo: () => void }) {
+  const connection = useOffice((s) => s.connection)
+  const departments = useOffice((s) => s.departments)
+  const counts = useMemo(() => {
+    const agents = departments.flatMap((d) => d.agents)
+    return {
+      working: agents.filter((a) => a.status === 'WORKING').length,
+      waiting: agents.filter((a) => a.status === 'WAITING').length,
+      error: agents.filter((a) => a.status === 'ERROR').length,
+    }
+  }, [departments])
+  const [label, color] = CONNECTION[connection]
+
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <span className="logo" aria-hidden="true">◆</span>
+        <h1>AgentOffice</h1>
+        <span className="subtitle">Centro de mando</span>
+      </div>
+      <dl className="counters" aria-label="Resumen de agentes">
+        <div style={{ ['--s' as string]: '#2563eb' }}><dt>Trabajando</dt><dd>{counts.working}</dd></div>
+        <div style={{ ['--s' as string]: '#d97706' }}><dt>Esperan tu visto bueno</dt><dd>{counts.waiting}</dd></div>
+        <div style={{ ['--s' as string]: '#dc2626' }}><dt>Con error</dt><dd>{counts.error}</dd></div>
+      </dl>
+      <div className="topbar-actions">
+        <span className="connection" style={{ ['--s' as string]: color }} role="status" aria-live="polite">
+          <i />
+          {label}
+        </span>
+        <button type="button" className="btn" aria-pressed={demo} onClick={onToggleDemo}>
+          {demo ? 'Salir de la demo' : 'Ver demo'}
+        </button>
+      </div>
+    </header>
+  )
+}
