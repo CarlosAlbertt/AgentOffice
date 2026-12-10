@@ -26,7 +26,8 @@ export function ActivityFeed() {
               <li key={e.id} style={{ ['--c' as string]: who?.color ?? '#6b7280', ['--s' as string]: STATUS_COLOR[e.status] }}>
                 <i className="dot" />
                 <div>
-                  <b>{who?.name ?? e.agentId}</b> <span>{e.summary ?? e.hookEvent}</span>
+                  <b>{who?.name ?? e.agentId}</b> {e.project && <span className="project">{e.project}</span>}{' '}
+                  <span>{e.summary ?? e.hookEvent}</span>
                   <small className="muted"> · {timeAgo(e.createdAt, now)}</small>
                 </div>
               </li>

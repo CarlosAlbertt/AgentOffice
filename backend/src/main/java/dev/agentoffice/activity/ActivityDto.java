@@ -7,6 +7,7 @@ import java.time.Instant;
 public record ActivityDto(
         Long id,
         String agentId,
+        String project,
         String hookEvent,
         String toolName,
         String summary,
@@ -17,6 +18,7 @@ public record ActivityDto(
         return new ActivityDto(
                 event.getId(),
                 event.getAgentId(),
+                event.getProject(),
                 event.getHookEvent(),
                 event.getToolName(),
                 event.getSummary(),

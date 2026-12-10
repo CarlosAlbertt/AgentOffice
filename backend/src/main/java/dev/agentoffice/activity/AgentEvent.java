@@ -27,6 +27,9 @@ public class AgentEvent {
     @Column(name = "session_id")
     private String sessionId;
 
+    @Column
+    private String project;
+
     @Column(name = "hook_event", nullable = false)
     private String hookEvent;
 
@@ -47,10 +50,11 @@ public class AgentEvent {
         // JPA
     }
 
-    public AgentEvent(String agentId, String sessionId, String hookEvent, String toolName,
+    public AgentEvent(String agentId, String sessionId, String project, String hookEvent, String toolName,
                       String summary, AgentStatus status, Instant createdAt) {
         this.agentId = agentId;
         this.sessionId = sessionId;
+        this.project = project;
         this.hookEvent = hookEvent;
         this.toolName = toolName;
         this.summary = summary;
@@ -68,6 +72,10 @@ public class AgentEvent {
 
     public String getSessionId() {
         return sessionId;
+    }
+
+    public String getProject() {
+        return project;
     }
 
     public String getHookEvent() {

@@ -1,7 +1,7 @@
 // Run with: node --test hooks/*.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { minimize, programOf } from './forward-event.mjs'
+import { minimize, programOf, projectOf } from './forward-event.mjs'
 
 test('keeps routing fields and drops everything else', () => {
   const out = minimize({
@@ -11,7 +11,17 @@ test('keeps routing fields and drops everything else', () => {
     transcript_path: '/home/me/.claude/projects/x.jsonl',
     cwd: '/home/me/secret-project',
   })
-  assert.deepEqual(out, { hook_event_name: 'UserPromptSubmit', session_id: 's1' })
+  assert.deepEqual(out, { hook_event_name: 'UserPromptSubmit', session_id: 's1', project: 'secret-project' })
+})
+
+test('sends only the project folder name, and nothing when hidden', () => {
+  assert.equal(projectOf('C:\\Users\\carlo\\clients\\shop-api\\'), 'shop-api')
+  assert.equal(projectOf('/home/me/web'), 'web')
+  assert.equal(projectOf('x'.repeat(100)).length, 60)
+  assert.equal(projectOf(''), null)
+  assert.equal(projectOf(42), null)
+  const hidden = minimize({ hook_event_name: 'Stop', cwd: '/home/me/acme-contracts' }, { project: false })
+  assert.deepEqual(hidden, { hook_event_name: 'Stop' })
 })
 
 test('reduces shell commands to the program name', () => {

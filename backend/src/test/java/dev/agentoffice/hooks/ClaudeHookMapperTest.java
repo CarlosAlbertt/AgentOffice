@@ -108,6 +108,29 @@ class ClaudeHookMapperTest {
     }
 
     @Test
+    void sessionEndEndsTheTurnAndTheSession() {
+        HookSignal signal = mapper.map(event("SessionEnd")).orElseThrow();
+
+        assertThat(signal.endsTurn()).isTrue();
+        assertThat(signal.endsSession()).isTrue();
+        assertThat(mapper.map(event("Stop")).orElseThrow().endsSession()).isFalse();
+    }
+
+    @Test
+    void projectKeepsOnlyTheFolderName() {
+        assertThat(mapper.map(event("UserPromptSubmit", "project", "agentoffice")).orElseThrow().project())
+                .isEqualTo("agentoffice");
+        assertThat(mapper.map(event("UserPromptSubmit", "project", "C:\\Users\\someone\\secret\\shop-api")).orElseThrow().project())
+                .isEqualTo("shop-api");
+        assertThat(mapper.map(event("UserPromptSubmit", "project", "/home/someone/web/")).orElseThrow().project())
+                .isEqualTo("web");
+        assertThat(mapper.map(event("UserPromptSubmit", "project", "  ")).orElseThrow().project()).isNull();
+        assertThat(mapper.map(event("UserPromptSubmit", "project", "x".repeat(300))).orElseThrow().project())
+                .hasSize(ClaudeHookMapper.MAX_PROJECT);
+        assertThat(mapper.map(event("UserPromptSubmit")).orElseThrow().project()).isNull();
+    }
+
+    @Test
     void unknownOrMalformedEventsAreIgnored() {
         assertThat(mapper.map(event("MessageDisplay"))).isEmpty();
         assertThat(mapper.map(Map.of())).isEmpty();

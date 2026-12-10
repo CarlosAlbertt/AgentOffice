@@ -118,6 +118,16 @@ blockquote { margin: 0 0 6px; font-style: italic; color: color-mix(in srgb, var(
 .agents li:last-child { border-bottom: 0; }
 .agents .task { font-size: 0.85rem; margin-top: 2px; overflow-wrap: anywhere; }
 .agents .planned { opacity: 0.55; }
+.agents .sessions { list-style: none; margin: 4px 0 0; padding: 0; }
+.agents .sessions li { display: block; padding: 2px 0; border: 0; font-size: 0.85rem; overflow-wrap: anywhere; }
+.agents .sessions .status { margin-right: 6px; }
+
+/* Project folder of a Claude Code session */
+.project {
+  display: inline-block; max-width: 20ch; padding: 0 6px; margin-right: 2px; vertical-align: baseline;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.72rem; border-radius: 6px; background: rgb(255 255 255 / 9%); color: var(--muted, #a1a1aa);
+}
 
 /* ---------- activity feed ---------- */
 .feed li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; font-size: 0.88rem; border-bottom: 1px solid var(--panel-border); }
@@ -162,4 +172,5 @@ blockquote { margin: 0 0 6px; font-style: italic; color: color-mix(in srgb, var(
   background: rgb(255 255 255 / 7%); border: 1px solid var(--panel-border);
 }
 .quality option { background: #1b1c22; }
+.banner--warn p { margin: 0; }
 .banner--warn { background: rgb(120 53 15 / 92%); border-color: rgb(251 191 36 / 40%); top: 124px; }

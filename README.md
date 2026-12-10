@@ -75,6 +75,7 @@ Los hooks son `async`, tienen un timeout de 1,5 s y el script siempre sale con c
 | Se envía | No se envía nunca |
 |---|---|
 | Tipo de evento, id de sesión, tipo de subagente, nombre de herramienta | Prompts, respuestas, contenido de ficheros |
+| Nombre de la carpeta del proyecto (`tienda-api`) | Ruta del directorio de trabajo |
 | Programa de un comando (`git`, `npm`) | Argumentos de comandos, variables `VAR=valor` |
 | Nombre base de un fichero (`App.tsx`) | Rutas completas |
 | Origen de una URL (`https://docs.spring.io`) | Ruta, query y fragmento de la URL |
@@ -84,14 +85,19 @@ El backend vuelve a sanear todo lo que recibe (defensa en profundidad), rechaza 
 
 > [!NOTE]
 > El nombre base de un fichero puede ser sensible (`.env`, `contrato-cliente.docx`). Se muestra porque es lo que hace útil la vista; si no lo quieres, quita `file_path` del forwarder.
+> Lo mismo con el nombre de la carpeta del proyecto (puede nombrar a un cliente): para no enviarlo, define `AGENT_OFFICE_HIDE_PROJECT=1` junto a `AGENT_OFFICE_TOKEN`.
+
+## Varias ventanas de Claude Code
+
+Cada agente guarda **un estado por sesión** (ventana o terminal de Claude Code). La mascota muestra la sesión más urgente (esperando aprobación > error > trabajando > libre) y el bocadillo indica cuántas ventanas tiene ocupadas (`Trabajando ×2`). Al acercarte a un departamento ves qué hace cada agente en cada proyecto. `Stop` solo libera los agentes de **su** sesión; al cerrar una sesión (`SessionEnd`) sus estados desaparecen. Detalle en [ADR 004](docs/adr/004-estado-por-sesion.md).
 
 ## API
 
 | Método | Ruta | Uso |
 |---|---|---|
-| `GET` | `/api/departments` | Catálogo agrupado por departamento con el estado de cada agente |
+| `GET` | `/api/departments` | Catálogo agrupado por departamento con el estado de cada agente y sus `sessions` |
 | `GET` | `/api/agents` | Lista plana de agentes |
-| `GET` | `/api/activity?limit=50` | Últimos eventos (1–200) |
+| `GET` | `/api/activity?limit=50` | Últimos eventos (1–200), con el `project` de cada uno |
 | `GET` | `/api/stream` | SSE: eventos `ready`, `agent` y `activity` |
 | `POST` | `/api/hooks/claude-code` | Entrada de hooks; cabecera `X-Agent-Office-Token` |
 | `GET` | `/actuator/health` | Salud |
@@ -104,8 +110,11 @@ El backend vuelve a sanear todo lo que recibe (defensa en profundidad), rechaza 
 | `DB_USER` / `DB_PASSWORD` | `agent_office` | Credenciales |
 | `AGENT_OFFICE_HOOK_TOKEN` | *(vacío → hooks desactivados)* | Secreto compartido con el forwarder |
 | `AGENT_OFFICE_ALLOWED_ORIGINS` | `http://localhost:5173` | CORS de la API de lectura |
+| `AGENT_OFFICE_STALE_AFTER` | `30m` | Trabajo o error sin eventos durante este tiempo → libre |
+| `AGENT_OFFICE_SESSION_RETENTION` | `12h` | Sesión sin eventos durante este tiempo → se olvida (terminal cerrada sin `SessionEnd`) |
+| `AGENT_OFFICE_EVENT_RETENTION` | `7d` | Antigüedad máxima del registro de actividad |
 
-Ajustes adicionales en `application.properties`: `agent-office.stale-after` (30 min sin eventos → agente libre), `event-retention` (7 días), `max-stream-clients` (50).
+Ajuste adicional en `application.properties`: `max-stream-clients` (50).
 
 ## Tests
 

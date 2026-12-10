@@ -1,3 +1,4 @@
+import { sessionsOf, withSession } from '../domain/sessions'
 import type { Activity, Agent, AgentStatus, Department } from '../types'
 
 // Offline showcase: a trimmed copy of the backend catalogue plus a scripted event generator.
@@ -36,6 +37,12 @@ const TASKS: Record<string, string[]> = {
   loop: ['Repitiendo cada 10 min'],
 }
 
+// Two Claude Code windows open at once, as with real per-session state.
+const SESSIONS: [string, string][] = [
+  ['5e551a01', 'tienda-api'],
+  ['7c0ffee2', 'web-cliente'],
+]
+
 export function demoCatalog(now = new Date()): Department[] {
   const at = now.toISOString()
   return DEPARTMENTS.map(([id, name, color, mascot, agents]) => ({
@@ -54,6 +61,7 @@ export function demoCatalog(now = new Date()): Department[] {
         status: planned ? 'OFFLINE' : 'IDLE',
         currentTask: null,
         statusChangedAt: at,
+        sessions: [],
       }
     }),
   }))
@@ -66,15 +74,17 @@ export interface DemoSink {
 
 const pick = <T,>(items: T[], random: () => number): T => items[Math.floor(random() * items.length)]
 
-/** One scripted step: a random live agent changes state. Exposed for tests. */
+/** One scripted step: a random live agent changes state in one of the sessions. Exposed for tests. */
 export function demoStep(departments: Department[], seq: number, random: () => number = Math.random): [Agent, Activity] | null {
   const live = departments.flatMap((d) => d.agents).filter((a) => a.kind !== 'PLANNED')
   if (live.length === 0) return null
   const target = pick(live, random)
+  const [key, project] = pick(SESSIONS, random)
+  const current = sessionsOf(target).find((s) => s.key === key)?.status ?? 'IDLE'
   const roll = random()
   // Mostly work, sometimes a permission prompt or a failure, and agents rest in between.
   const status: AgentStatus =
-    target.status === 'IDLE' ? (roll < 0.8 ? 'WORKING' : roll < 0.93 ? 'WAITING' : 'ERROR') : roll < 0.6 ? 'IDLE' : 'WORKING'
+    current === 'IDLE' ? (roll < 0.8 ? 'WORKING' : roll < 0.93 ? 'WAITING' : 'ERROR') : roll < 0.6 ? 'IDLE' : 'WORKING'
   const task =
     status === 'IDLE'
       ? 'Turno terminado'
@@ -84,10 +94,11 @@ export function demoStep(departments: Department[], seq: number, random: () => n
           ? 'Falló: Ejecutando npm'
           : pick(TASKS[target.id] ?? ['Trabajando'], random)
   const at = new Date().toISOString()
-  const agent: Agent = { ...target, status, currentTask: task, statusChangedAt: at }
+  const agent = withSession(target, { key, project, status, currentTask: task, statusChangedAt: at })
   const activity: Activity = {
     id: seq,
     agentId: target.id,
+    project,
     hookEvent: status === 'WAITING' ? 'PermissionRequest' : status === 'ERROR' ? 'PostToolUseFailure' : status === 'IDLE' ? 'Stop' : 'PreToolUse',
     toolName: null,
     summary: task,

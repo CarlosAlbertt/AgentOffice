@@ -5,6 +5,7 @@ import { PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { arcSlots } from '../domain/layout'
 import { personaFor } from '../domain/personas'
+import { countBusySessions } from '../domain/sessions'
 import { STATUS_COLOR, STATUS_LABEL, departmentStatus, leadAgent, moodOf } from '../domain/status'
 import { useOffice } from '../store/officeStore'
 import { CameraRig } from './CameraRig'
@@ -55,8 +56,10 @@ function Mascots() {
     const focused = focusId === d.id
     const lead = leadAgent(d.agents)
     const busy = status === 'WORKING' || status === 'WAITING' || status === 'ERROR'
+    // Busy in several Claude Code windows at once: say so, e.g. "Trabajando ×2".
+    const windows = countBusySessions(d.agents)
     const bubble = busy
-      ? { title: STATUS_LABEL[status], detail: focused ? (lead?.currentTask ?? undefined) : undefined, color: STATUS_COLOR[status] }
+      ? { title: windows > 1 ? `${STATUS_LABEL[status]} ×${windows}` : STATUS_LABEL[status], detail: focused ? (lead?.currentTask ?? undefined) : undefined, color: STATUS_COLOR[status] }
       : focused
         ? { title: persona.phrase, color: d.color }
         : { title: '', color: d.color }

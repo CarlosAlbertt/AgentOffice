@@ -20,6 +20,19 @@ describe('demo feed', () => {
     const rolls = [0, 0, 0]
     const step = demoStep(demoCatalog(), 7, () => rolls.shift() ?? 0)
     expect(step?.[0].status).toBe('WORKING')
-    expect(step?.[1]).toMatchObject({ id: 7, hookEvent: 'PreToolUse', agentId: 'claude' })
+    expect(step?.[1]).toMatchObject({ id: 7, hookEvent: 'PreToolUse', agentId: 'claude', project: 'tienda-api' })
+    expect(step?.[0].sessions).toHaveLength(1)
+  })
+
+  it('keeps one state per session: work in one window survives rest in the other', () => {
+    const catalog = demoCatalog()
+    // target claude, session 0, roll 0 -> WORKING in tienda-api
+    const [working] = demoStep(catalog, 1, () => 0)!
+    catalog[0].agents[0] = working
+    // target claude, session 1 (0.9), idle there, low roll -> WORKING
+    const rolls = [0, 0.9, 0, 0]
+    const [both] = demoStep(catalog, 2, () => rolls.shift() ?? 0)!
+    expect(both.sessions?.map((s) => s.project).sort()).toEqual(['tienda-api', 'web-cliente'])
+    expect(both.status).toBe('WORKING')
   })
 })

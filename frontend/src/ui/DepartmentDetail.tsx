@@ -1,4 +1,5 @@
 import { personaFor } from '../domain/personas'
+import { sessionLabel, sessionsOf } from '../domain/sessions'
 import { departmentStatus, timeAgo } from '../domain/status'
 import { useOffice } from '../store/officeStore'
 import { useNow } from './useNow'
@@ -34,19 +35,37 @@ export function DepartmentDetail({ department }: { department: Department }) {
       <p className="muted small">{persona.trait}</p>
       <h3>Agentes</h3>
       <ul className="agents">
-        {agents.map((a) => (
-          <li key={a.id} className={a.kind === 'PLANNED' ? 'planned' : undefined}>
-            <StatusDot status={a.status} />
-            <div>
-              <b>{a.name}</b> <small className="muted">{KIND[a.kind] ?? a.kind}</small>
-              {a.currentTask && a.kind !== 'PLANNED' && (
-                <p className="task">
-                  {a.currentTask} <small className="muted">· {timeAgo(a.statusChangedAt, now)}</small>
-                </p>
-              )}
-            </div>
-          </li>
-        ))}
+        {agents.map((a) => {
+          const sessions = sessionsOf(a)
+          return (
+            <li key={a.id} className={a.kind === 'PLANNED' ? 'planned' : undefined}>
+              <StatusDot status={a.status} />
+              <div>
+                <b>{a.name}</b> <small className="muted">{KIND[a.kind] ?? a.kind}</small>
+                {sessions.length > 1 ? (
+                  // Several Claude Code windows: one line per window, most urgent first.
+                  <ul className="sessions" aria-label={`Sesiones de ${a.name}`}>
+                    {sessions.map((s) => (
+                      <li key={s.key}>
+                        <StatusDot status={s.status} />
+                        <span className="project">{sessionLabel(s)}</span> {s.currentTask ?? ''}{' '}
+                        <small className="muted">· {timeAgo(s.statusChangedAt, now)}</small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  a.currentTask &&
+                  a.kind !== 'PLANNED' && (
+                    <p className="task">
+                      {sessions[0] && <span className="project">{sessionLabel(sessions[0])}</span>} {a.currentTask}{' '}
+                      <small className="muted">· {timeAgo(a.statusChangedAt, now)}</small>
+                    </p>
+                  )
+                )}
+              </div>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )

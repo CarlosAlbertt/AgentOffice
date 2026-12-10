@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { countSessions } from '../domain/sessions'
 import { type QualityMode, effectiveLevel, useQuality } from '../scene/quality'
 import { useOffice } from '../store/officeStore'
 import type { ConnectionState } from '../types'
@@ -40,6 +41,7 @@ export function TopBar({ demo, onToggleDemo }: { demo: boolean; onToggleDemo: ()
       working: agents.filter((a) => a.status === 'WORKING').length,
       waiting: agents.filter((a) => a.status === 'WAITING').length,
       error: agents.filter((a) => a.status === 'ERROR').length,
+      sessions: countSessions(agents),
     }
   }, [departments])
   const [label, color] = CONNECTION[connection]
@@ -55,6 +57,9 @@ export function TopBar({ demo, onToggleDemo }: { demo: boolean; onToggleDemo: ()
         <div style={{ ['--s' as string]: '#2563eb' }}><dt>Trabajando</dt><dd>{counts.working}</dd></div>
         <div style={{ ['--s' as string]: '#d97706' }}><dt>Esperan tu visto bueno</dt><dd>{counts.waiting}</dd></div>
         <div style={{ ['--s' as string]: '#dc2626' }}><dt>Con error</dt><dd>{counts.error}</dd></div>
+        <div style={{ ['--s' as string]: '#94a3b8' }} title="Ventanas de Claude Code abiertas">
+          <dt>Sesiones</dt><dd>{counts.sessions}</dd>
+        </div>
       </dl>
       <div className="topbar-actions">
         <QualitySelect />

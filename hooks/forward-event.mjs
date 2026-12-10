@@ -10,6 +10,7 @@
 // Configuration (environment variables):
 //   AGENT_OFFICE_URL    default http://127.0.0.1:8080/api/hooks/claude-code
 //   AGENT_OFFICE_TOKEN  shared secret, must match the backend's AGENT_OFFICE_HOOK_TOKEN
+//   AGENT_OFFICE_HIDE_PROJECT=1  do not send the project folder name (e.g. when it names a client)
 
 import { basename } from 'node:path'
 
@@ -20,14 +21,19 @@ const MAX_STDIN_BYTES = 1024 * 1024
 
 const KEEP = ['hook_event_name', 'session_id', 'agent_id', 'agent_type', 'tool_name', 'notification_type', 'source', 'reason']
 
-/** Reduces a raw hook event to safe, low-cardinality fields. Exported for tests. */
-export function minimize(event) {
+/**
+ * Reduces a raw hook event to safe, low-cardinality fields. Exported for tests.
+ * With `project` on, the name of the working folder (never its path) labels the session in the office.
+ */
+export function minimize(event, { project = true } = {}) {
   if (!event || typeof event !== 'object') return null
   const out = {}
   for (const key of KEEP) {
     if (typeof event[key] === 'string' && event[key].length <= 200) out[key] = event[key]
   }
   if (!out.hook_event_name) return null
+  const name = project ? projectOf(event.cwd) : null
+  if (name) out.project = name
   const input = event.tool_input
   if (input && typeof input === 'object') {
     const safe = {}
@@ -52,6 +58,14 @@ export function minimize(event) {
     if (Object.keys(safe).length > 0) out.tool_input = safe
   }
   return out
+}
+
+/** "C:\\work\\shop-api\\" and "/home/me/shop-api" both become "shop-api". */
+export function projectOf(cwd) {
+  if (typeof cwd !== 'string') return null
+  const name = basename(cwd.trim().replace(/\\/g, '/').replace(/\/+$/, ''))
+  const safe = name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 60)
+  return safe || null
 }
 
 export function programOf(command) {
@@ -80,7 +94,7 @@ async function main() {
   if (!raw) return
   let body
   try {
-    body = minimize(JSON.parse(raw))
+    body = minimize(JSON.parse(raw), { project: process.env.AGENT_OFFICE_HIDE_PROJECT !== '1' })
   } catch {
     return
   }

@@ -32,11 +32,12 @@ class ClaudeHookControllerTest {
     void setUp() {
         activity = mock(ActivityService.class);
         when(activity.apply(any())).thenReturn(new AgentDto("claude", "Claude", "claude", "orq",
-                AgentKind.SUBAGENT, AgentStatus.IDLE, "Turno terminado", Instant.EPOCH));
+                AgentKind.SUBAGENT, AgentStatus.IDLE, "Turno terminado", Instant.EPOCH, List.of()));
     }
 
     private ClaudeHookController controller(String token) {
-        var properties = new AgentOfficeProperties(token, List.of(), Duration.ofMinutes(30), Duration.ofDays(7), 10);
+        var properties = new AgentOfficeProperties(token, List.of(), Duration.ofMinutes(30), Duration.ofDays(7),
+                Duration.ofHours(12), 10);
         return new ClaudeHookController(new ClaudeHookMapper(), activity, properties);
     }
 

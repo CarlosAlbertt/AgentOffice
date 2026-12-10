@@ -116,8 +116,11 @@ export default function App() {
       )}
       {software && (
         <div className="banner banner--warn" role="alert">
-          <b>Tu navegador está dibujando el 3D sin aceleración por hardware</b>, por eso va lento. Activa
-          «Usar aceleración gráfica» en los ajustes del navegador y reinícialo.
+          {/* One paragraph: the banner is a flex row and would split loose text into columns. */}
+          <p>
+            <b>Tu navegador está dibujando el 3D sin aceleración por hardware</b>, por eso va lento. Activa
+            «Usar aceleración gráfica» en los ajustes del navegador y reinícialo.
+          </p>
         </div>
       )}
       <aside className="side side--left">

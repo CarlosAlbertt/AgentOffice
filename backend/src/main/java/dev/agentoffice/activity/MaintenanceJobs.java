@@ -27,6 +27,14 @@ public class MaintenanceJobs {
         }
     }
 
+    @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT2M")
+    public void purgeQuietSessions() {
+        int deleted = activity.purgeSessions(properties.sessionRetention());
+        if (deleted > 0) {
+            log.info("Forgot {} Claude Code sessions quiet for more than {}", deleted, properties.sessionRetention());
+        }
+    }
+
     @Scheduled(cron = "0 17 3 * * *")
     public void purgeOldActivity() {
         int deleted = activity.purgeOlderThan(properties.eventRetention());

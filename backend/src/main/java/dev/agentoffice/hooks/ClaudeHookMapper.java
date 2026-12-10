@@ -24,48 +24,66 @@ import static dev.agentoffice.hooks.HookSignal.MAIN_AGENT;
 @Component
 public class ClaudeHookMapper {
 
+    static final int MAX_PROJECT = 80;
+
     public Optional<HookSignal> map(Map<String, Object> payload) {
         String event = ToolDescriber.str(payload, "hook_event_name");
         if (event == null) {
             return Optional.empty();
         }
         String session = ToolDescriber.str(payload, "session_id");
+        String project = project(payload);
         String actor = actor(payload);
         String tool = ToolDescriber.str(payload, "tool_name");
         Map<String, Object> input = toolInput(payload);
 
         return Optional.ofNullable(switch (event) {
-            case "SessionStart" -> signal(MAIN_AGENT, session, event, AgentStatus.IDLE, "Sesión iniciada", null, false);
-            case "UserPromptSubmit" -> signal(actor, session, event, AgentStatus.WORKING, "Pensando en tu petición", null, false);
-            case "PreToolUse" -> signal(toolActor(tool, input, actor), session, event, AgentStatus.WORKING,
+            case "SessionStart" -> signal(project, MAIN_AGENT, session, event, AgentStatus.IDLE, "Sesión iniciada", null, false);
+            case "UserPromptSubmit" -> signal(project, actor, session, event, AgentStatus.WORKING, "Pensando en tu petición", null, false);
+            case "PreToolUse" -> signal(project, toolActor(tool, input, actor), session, event, AgentStatus.WORKING,
                     ToolDescriber.describe(tool, input), tool, false);
             case "PostToolUse" -> isMcp(tool)
-                    ? signal(toolActor(tool, input, actor), session, event, AgentStatus.IDLE,
+                    ? signal(project, toolActor(tool, input, actor), session, event, AgentStatus.IDLE,
                     "Terminado: " + ToolDescriber.shortName(tool), tool, false)
                     : null;
-            case "PostToolUseFailure" -> signal(toolActor(tool, input, actor), session, event, AgentStatus.ERROR,
+            case "PostToolUseFailure" -> signal(project, toolActor(tool, input, actor), session, event, AgentStatus.ERROR,
                     "Falló " + ToolDescriber.shortName(tool), tool, false);
-            case "PermissionRequest" -> signal(toolActor(tool, input, actor), session, event, AgentStatus.WAITING,
+            case "PermissionRequest" -> signal(project, toolActor(tool, input, actor), session, event, AgentStatus.WAITING,
                     "Pide permiso: " + ToolDescriber.describe(tool, input), tool, false);
-            case "Notification" -> notification(payload, session, event);
-            case "SubagentStart" -> signal(actor, session, event, AgentStatus.WORKING, "Subagente en marcha", null, false);
-            case "SubagentStop" -> signal(actor, session, event, AgentStatus.IDLE, "Subagente terminado", null, false);
-            case "Stop" -> signal(MAIN_AGENT, session, event, AgentStatus.IDLE, "Turno terminado", null, true);
-            case "StopFailure" -> signal(MAIN_AGENT, session, event, AgentStatus.ERROR, "Error de la API", null, true);
-            case "SessionEnd" -> signal(MAIN_AGENT, session, event, AgentStatus.IDLE, "Sesión cerrada", null, true);
+            case "Notification" -> notification(payload, project, session, event);
+            case "SubagentStart" -> signal(project, actor, session, event, AgentStatus.WORKING, "Subagente en marcha", null, false);
+            case "SubagentStop" -> signal(project, actor, session, event, AgentStatus.IDLE, "Subagente terminado", null, false);
+            case "Stop" -> signal(project, MAIN_AGENT, session, event, AgentStatus.IDLE, "Turno terminado", null, true);
+            case "StopFailure" -> signal(project, MAIN_AGENT, session, event, AgentStatus.ERROR, "Error de la API", null, true);
+            case "SessionEnd" -> new HookSignal(MAIN_AGENT, session, project, event, AgentStatus.IDLE, "Sesión cerrada", null, true, true);
             default -> null;
         });
     }
 
-    private HookSignal notification(Map<String, Object> payload, String session, String event) {
+    private HookSignal notification(Map<String, Object> payload, String project, String session, String event) {
         String type = ToolDescriber.str(payload, "notification_type");
         if ("permission_prompt".equals(type)) {
-            return signal(MAIN_AGENT, session, event, AgentStatus.WAITING, "Necesita tu aprobación", null, false);
+            return signal(project, MAIN_AGENT, session, event, AgentStatus.WAITING, "Necesita tu aprobación", null, false);
         }
         if ("idle_prompt".equals(type)) {
-            return signal(MAIN_AGENT, session, event, AgentStatus.IDLE, "Esperando tu mensaje", null, false);
+            return signal(project, MAIN_AGENT, session, event, AgentStatus.IDLE, "Esperando tu mensaje", null, false);
         }
         return null;
+    }
+
+    /**
+     * The project folder name the forwarder sends. Only the last path segment is kept, so a sender
+     * that passes a full path still never gets it stored.
+     */
+    static String project(Map<String, Object> payload) {
+        String raw = ToolDescriber.str(payload, "project");
+        String name = raw == null ? null : ToolDescriber.fileName(raw.strip().replaceAll("[/\\\\]+$", ""));
+        if (name == null) {
+            return null;
+        }
+        String safe = ToolDescriber.clean(name);
+        safe = safe.length() <= MAX_PROJECT ? safe : safe.substring(0, MAX_PROJECT - 1) + "…";
+        return safe.isBlank() ? null : safe;
     }
 
     /** The subagent type when the hook fired inside a subagent, otherwise the main conversation. */
@@ -103,8 +121,8 @@ public class ClaudeHookMapper {
         return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
     }
 
-    private static HookSignal signal(String key, String session, String event, AgentStatus status,
+    private static HookSignal signal(String project, String key, String session, String event, AgentStatus status,
                                      String summary, String tool, boolean endsTurn) {
-        return new HookSignal(key, session, event, status, ToolDescriber.clean(summary), tool, endsTurn);
+        return new HookSignal(key, session, project, event, status, ToolDescriber.clean(summary), tool, endsTurn, false);
     }
 }
