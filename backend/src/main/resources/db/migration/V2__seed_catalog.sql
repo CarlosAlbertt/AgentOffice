@@ -1,0 +1,78 @@
+-- Initial catalog: the agents available in Claude Code today plus the planned automation agents.
+-- Planned agents start OFFLINE and have no aliases, so no hook event can change them yet.
+
+insert into department (id, name, color, mascot, sort_order) values
+    ('orq', 'Orquestación',            '#6b4eff', 'Maestro', 1),
+    ('inv', 'Investigación',           '#1f6feb', 'Pista',   2),
+    ('ing', 'Ingeniería',              '#16924d', 'Tuerca',  3),
+    ('cal', 'Calidad y seguridad',     '#d92d3a', 'Visto',   4),
+    ('sop', 'Soporte y configuración', '#0b8590', 'Auri',    5),
+    ('com', 'Comunicación',            '#c92a7c', 'Buzón',   6),
+    ('doc', 'Documentos y diseño',     '#f27420', 'Tinta',   7),
+    ('aut', 'Automatización',          '#e0b000', 'Cuerda',  8);
+
+insert into agent (id, name, handle, department_id, kind, status) values
+    ('claude',          'Claude',               'claude',                'orq', 'SUBAGENT', 'IDLE'),
+    ('plan',            'Plan',                 'plan',                  'orq', 'SUBAGENT', 'IDLE'),
+    ('explore',         'Explorador',           'explore',               'inv', 'SUBAGENT', 'IDLE'),
+    ('web-fetch',       'Lector web',           'web-fetch',             'inv', 'SUBAGENT', 'IDLE'),
+    ('deep-research',   'Investigador',         'deep-research',         'inv', 'SKILL',    'IDLE'),
+    ('general-purpose', 'Ingeniero',            'general-purpose',       'ing', 'SUBAGENT', 'IDLE'),
+    ('web-artifacts',   'Maquetador',           'web-artifacts-builder', 'ing', 'SKILL',    'IDLE'),
+    ('skill-creator',   'Forjador',             'skill-creator',         'ing', 'SKILL',    'IDLE'),
+    ('code-review',     'Revisor',              'code-review',           'cal', 'SKILL',    'IDLE'),
+    ('security-review', 'Auditor',              'security-review',       'cal', 'SKILL',    'IDLE'),
+    ('simplify',        'Refactorizador',       'simplify',              'cal', 'SKILL',    'IDLE'),
+    ('guide',           'Mentor',               'claude-code-guide',     'sop', 'SUBAGENT', 'IDLE'),
+    ('statusline',      'Configurador',         'statusline-setup',      'sop', 'SUBAGENT', 'IDLE'),
+    ('update-config',   'Ajustes',              'update-config',         'sop', 'SKILL',    'IDLE'),
+    ('claude-api',      'Experto API',          'claude-api',            'sop', 'SKILL',    'IDLE'),
+    ('gmail',           'Cartero',              'gmail',                 'com', 'MCP',      'IDLE'),
+    ('atlassian',       'Gestor de proyectos',  'atlassian-rovo',        'com', 'MCP',      'IDLE'),
+    ('artifacts',       'Publicador',           'claude-artifacts',      'com', 'MCP',      'IDLE'),
+    ('docs',            'Redactor',             'docs',                  'doc', 'SKILL',    'IDLE'),
+    ('pdf',             'Especialista PDF',     'pdf',                   'doc', 'SKILL',    'IDLE'),
+    ('docx',            'Especialista Word',    'docx',                  'doc', 'SKILL',    'IDLE'),
+    ('xlsx',            'Especialista Excel',   'xlsx',                  'doc', 'SKILL',    'IDLE'),
+    ('pptx',            'Especialista PowerPoint', 'pptx',               'doc', 'SKILL',    'IDLE'),
+    ('canvas',          'Diseñador',            'canvas-design',         'doc', 'SKILL',    'IDLE'),
+    ('dataviz',         'Analista visual',      'dataviz',               'doc', 'SKILL',    'IDLE'),
+    ('loop',            'Programador',          'loop',                  'aut', 'SKILL',    'IDLE'),
+    ('mail-drafter',    'Secretario de correo', 'mail-drafter',          'aut', 'PLANNED',  'OFFLINE'),
+    ('contracts',       'Notario',              'contract-builder',      'aut', 'PLANNED',  'OFFLINE'),
+    ('reports',         'Informador',           'report-builder',        'aut', 'PLANNED',  'OFFLINE'),
+    ('voice-desk',      'Recepcionista',        'voice-desk',            'aut', 'PLANNED',  'OFFLINE'),
+    ('sentinel',        'Centinela',            'sentinel',              'aut', 'PLANNED',  'OFFLINE'),
+    ('doc-writer',      'Documentalista',       'doc-writer',            'aut', 'PLANNED',  'OFFLINE');
+
+insert into agent_alias (alias, agent_id) values
+    -- subagent types (agent_type / subagent_type)
+    ('claude', 'claude'),
+    ('plan', 'plan'),
+    ('explore', 'explore'),
+    ('web-fetch', 'web-fetch'),
+    ('general-purpose', 'general-purpose'),
+    ('claude-code-guide', 'guide'),
+    ('statusline-setup', 'statusline'),
+    -- skills (Skill tool)
+    ('deep-research', 'deep-research'),
+    ('web-artifacts-builder', 'web-artifacts'),
+    ('skill-creator', 'skill-creator'),
+    ('code-review', 'code-review'),
+    ('security-review', 'security-review'),
+    ('simplify', 'simplify'),
+    ('update-config', 'update-config'),
+    ('claude-api', 'claude-api'),
+    ('docs', 'docs'),
+    ('pdf', 'pdf'),
+    ('docx', 'docx'),
+    ('xlsx', 'xlsx'),
+    ('pptx', 'pptx'),
+    ('canvas-design', 'canvas'),
+    ('dataviz', 'dataviz'),
+    ('loop', 'loop'),
+    -- MCP servers (mcp__<server>__<tool>)
+    ('gmail', 'gmail'),
+    ('atlassian_rovo', 'atlassian'),
+    ('claude-artifacts', 'artifacts'),
+    ('claude_docs', 'docs');
