@@ -40,11 +40,30 @@ Abre http://localhost:5173. Sin backend puedes abrir http://localhost:5173/?demo
 
 ## Conectar Claude Code
 
-1. Define el token en tu entorno de usuario (el mismo valor que `AGENT_OFFICE_HOOK_TOKEN` del backend):
-   ```powershell
-   [Environment]::SetEnvironmentVariable("AGENT_OFFICE_TOKEN", "<tu-token>", "User")
-   ```
-2. Copia el bloque `hooks` de [`hooks/claude-settings.example.json`](hooks/claude-settings.example.json) a `~/.claude/settings.json` (todos los proyectos) o a `.claude/settings.json` del proyecto, sustituyendo la ruta absoluta del script.
+### En Windows, con un comando
+
+Con Docker Desktop arrancado, desde la raíz del repo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+```
+
+El script:
+1. Comprueba Node y Docker.
+2. Crea `.env` con secretos aleatorios (no los muestra).
+3. Guarda el token en la variable de usuario `AGENT_OFFICE_TOKEN`.
+4. Registra los hooks en `~/.claude/settings.json`: hace copia de seguridad y conserva tus hooks.
+5. Levanta la oficina, envía un evento de prueba de extremo a extremo y abre http://localhost:8081.
+
+Después reinicia Claude Code y las terminales. Se puede ejecutar las veces que haga falta.
+
+- Sin Docker (backend desde IntelliJ): añade `-SkipDocker`.
+- Deshacer: añade `-Uninstall`, que quita solo los hooks de AgentOffice y la variable.
+
+### A mano (cualquier sistema)
+
+1. Define `AGENT_OFFICE_TOKEN` en tu entorno con el mismo valor que `AGENT_OFFICE_HOOK_TOKEN` del backend.
+2. Registra los hooks: `node hooks/install.mjs`. Con `--settings <ruta>` registras los hooks en el fichero de un proyecto; con `--dry-run` ves el resultado sin escribir; con `--uninstall` los quitas. Referencia: [`hooks/claude-settings.example.json`](hooks/claude-settings.example.json).
 3. Reinicia Claude Code y trabaja: las mascotas reaccionan a cada herramienta, subagente, permiso y error.
 
 Los hooks son `async`, tienen un timeout de 1,5 s y el script siempre sale con código 0, así que la oficina nunca bloquea ni ralentiza a Claude.
@@ -91,7 +110,7 @@ Ajustes adicionales en `application.properties`: `agent-office.stale-after` (30 
 ```powershell
 cd backend; ./mvnw verify          # unitarios + integración con Testcontainers (requiere Docker)
 cd frontend; npm test; npm run lint; npm run build
-node --test hooks/forward-event.test.mjs
+node --test hooks/*.test.mjs
 ```
 
 ## Estructura
