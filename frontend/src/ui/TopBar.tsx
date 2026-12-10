@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { type QualityMode, useQuality } from '../scene/quality'
 import { useOffice } from '../store/officeStore'
 import type { ConnectionState } from '../types'
 
@@ -8,6 +9,26 @@ const CONNECTION: Record<ConnectionState, [string, string]> = {
   reconnecting: ['Reconectando…', '#d97706'],
   offline: ['Sin conexión', '#dc2626'],
   demo: ['Demo · datos simulados', '#8b5cf6'],
+}
+
+const QUALITY_LABEL: Record<QualityMode, string> = { auto: 'Auto', alta: 'Alta', media: 'Media', baja: 'Baja' }
+
+function QualitySelect() {
+  const mode = useQuality((s) => s.mode)
+  const autoLevel = useQuality((s) => s.autoLevel)
+  const setMode = useQuality((s) => s.setMode)
+  return (
+    <label className="quality">
+      <span>Calidad</span>
+      <select value={mode} onChange={(e) => setMode(e.target.value as QualityMode)}>
+        {(Object.keys(QUALITY_LABEL) as QualityMode[]).map((m) => (
+          <option key={m} value={m}>
+            {m === 'auto' ? `Auto (${QUALITY_LABEL[autoLevel].toLowerCase()})` : QUALITY_LABEL[m]}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 }
 
 export function TopBar({ demo, onToggleDemo }: { demo: boolean; onToggleDemo: () => void }) {
@@ -36,6 +57,7 @@ export function TopBar({ demo, onToggleDemo }: { demo: boolean; onToggleDemo: ()
         <div style={{ ['--s' as string]: '#dc2626' }}><dt>Con error</dt><dd>{counts.error}</dd></div>
       </dl>
       <div className="topbar-actions">
+        <QualitySelect />
         <span className="connection" style={{ ['--s' as string]: color }} role="status" aria-live="polite">
           <i />
           {label}

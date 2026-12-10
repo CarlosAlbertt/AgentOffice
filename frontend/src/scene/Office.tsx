@@ -1,6 +1,6 @@
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { arcSlots } from '../domain/layout'
@@ -8,6 +8,7 @@ import { personaFor } from '../domain/personas'
 import { STATUS_COLOR, STATUS_LABEL, departmentStatus, leadAgent, moodOf } from '../domain/status'
 import { useOffice } from '../store/officeStore'
 import { CameraRig } from './CameraRig'
+import { effectiveLevel, settingsFor, useQuality } from './quality'
 import { PerfProbe } from './PerfProbe'
 import { perfEnabled } from './perfFlag'
 import { Chibi } from './Chibi'
@@ -65,31 +66,35 @@ function Mascots() {
   })
 }
 
-// Sharp enough on HiDPI screens without paying for 4x the pixels; drops to 1 when frames suffer.
-const MAX_DPR = Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio, 1.5)
-
 export function Office() {
   const focus = useOffice((s) => s.focus)
-  const [dpr, setDpr] = useState(MAX_DPR)
+  const mode = useQuality((s) => s.mode)
+  const level = useQuality(effectiveLevel)
+  const degrade = useQuality((s) => s.degrade)
+  const upgrade = useQuality((s) => s.upgrade)
+  const quality = settingsFor(level, mode, window.devicePixelRatio)
   return (
     <Canvas
+      // Antialiasing can only be chosen when the WebGL context is created: a new key recreates it.
+      key={quality.antialias ? 'aa' : 'no-aa'}
       className="office-canvas"
       shadows="percentage"
-      dpr={dpr}
+      dpr={quality.dpr}
       // Ask laptops with two GPUs for the dedicated one.
-      gl={{ powerPreference: 'high-performance', antialias: true }}
+      gl={{ powerPreference: 'high-performance', antialias: quality.antialias }}
       camera={{ fov: 34, near: 0.05, far: 200, position: [0, 4.5, 14] }}
       onPointerMissed={() => focus(null)}
       aria-label="Oficina 3D con las mascotas de cada departamento"
     >
-      <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(MAX_DPR)} flipflops={3} onFallback={() => setDpr(1)} />
+      {/* In auto mode, step quality down when frames drop and back up when there is headroom. */}
+      <PerformanceMonitor onDecline={degrade} onIncline={upgrade} flipflops={4} />
       <color attach="background" args={[BACKGROUND]} />
       <fog attach="fog" args={[BACKGROUND, 13, 36]} />
       <StudioEnvironment />
       <directionalLight
         position={[-4, 8, 7]}
         intensity={1.5}
-        castShadow
+        castShadow={quality.shadows}
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-7}
         shadow-camera-right={7}
@@ -100,7 +105,8 @@ export function Office() {
       <directionalLight position={[4, 4, -6]} intensity={0.8} />
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[120, 120]} />
-        <meshStandardMaterial color={BACKGROUND} roughness={0.95} />
+        {/* The floor covers most pixels: Lambert still takes shadows at a fraction of PBR's cost. */}
+        <meshLambertMaterial color={BACKGROUND} />
       </mesh>
       <gridHelper args={[40, 40, '#2a2d36', '#1e2027']} position-y={0.002} />
       <Mascots />
