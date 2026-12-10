@@ -40,6 +40,10 @@ export interface WorldMaterials {
   screen: Material
   /** Additive sunbeams. */
   rays: Material
+  /** The departments' atlas: rugs, wallpapers, pictures. */
+  decor: Material
+  /** The same atlas, self-lit: screens and LEDs. */
+  decorGlow: Material
 }
 
 export type MatName = keyof WorldMaterials
@@ -154,8 +158,8 @@ export const BOOK_COLORS = ['#c8765a', '#3f8f8b', '#dca945', '#6b5b95', '#9db59a
 
 // ---------- small furniture ----------
 
-export function smallPlant(k: Kit, x: number, y: number, z: number, scale = 1, kind: 'bush' | 'succulent' = 'bush') {
-  const g = k.at(x, z, 0, y)
+export function smallPlant(k: Kit, x: number, y: number, z: number, scale = 1, kind: 'bush' | 'succulent' = 'bush', parent: Object3D = k.root) {
+  const g = k.at(x, z, 0, y, parent)
   g.scale.setScalar(scale)
   k.cyl(0.16, 0.12, 0.24, kind === 'bush' ? C.pot : C.potWhite, 0, 0.12, 0, { parent: g }, 12)
   if (kind === 'succulent') {
@@ -170,8 +174,8 @@ export function smallPlant(k: Kit, x: number, y: number, z: number, scale = 1, k
   k.ball(0.13, C.leafDark, -0.1, 0.44, -0.04, { parent: g }, 8)
 }
 
-export function tallPlant(k: Kit, x: number, z: number, scale = 1) {
-  const g = k.at(x, z)
+export function tallPlant(k: Kit, x: number, z: number, scale = 1, parent: Object3D = k.root) {
+  const g = k.at(x, z, 0, 0, parent)
   g.scale.setScalar(scale)
   k.cyl(0.28, 0.22, 0.5, C.pot, 0, 0.25, 0, { parent: g }, 16)
   k.cyl(0.26, 0.26, 0.03, '#4a3426', 0, 0.49, 0, { parent: g, shadow: false }, 16)

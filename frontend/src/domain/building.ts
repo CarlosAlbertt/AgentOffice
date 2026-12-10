@@ -47,6 +47,13 @@ export interface Desk {
 
 export type RoomRow = 'back' | 'front'
 
+/**
+ * Corners kept free of desks for each department's own furniture. "back" is the wall away from the
+ * camera (tall pieces fit), "front" the side nearest the camera (low pieces only). backCenter, under
+ * the window, exists only in back-row rooms: in front-row rooms that is where the door is.
+ */
+export type DecorSlot = 'backLeft' | 'backRight' | 'backCenter' | 'frontLeft' | 'frontRight'
+
 export interface RoomLayout {
   departmentId: string
   index: number
@@ -56,6 +63,7 @@ export interface RoomLayout {
   door: Point
   /** Name sign, always facing the camera. */
   sign: Point
+  decor: Partial<Record<DecorSlot, Rect>>
 }
 
 export type SpotKind = 'counter' | 'bistro' | 'cooler' | 'sofa' | 'armchair' | 'arcade' | 'beanbag' | 'pingpong' | 'bench'
@@ -138,6 +146,29 @@ function wallLine(
 }
 
 /** Columns of rooms: at least four so the building keeps its shape, more if there are many departments. */
+/** Furniture corners of a room centred at cx: clear of the desks, the aisle and the visitor spots. */
+function decorSlots(cx: number, row: RoomRow): Partial<Record<DecorSlot, Rect>> {
+  const H = HALF_DEPTH
+  const C = CORRIDOR_HALF
+  const L: [number, number] = [cx - 3.1, cx - 1.55]
+  const R: [number, number] = [cx + 1.55, cx + 3.1]
+  if (row === 'back') {
+    return {
+      backLeft: rect(L[0], -H + 0.06, L[1], -H + 0.55),
+      backRight: rect(R[0], -H + 0.06, R[1], -H + 0.55),
+      backCenter: rect(cx - 1.2, -H + 0.06, cx + 1.2, -H + 0.45),
+      frontLeft: rect(L[0], -C - 0.7, L[1] - 0.05, -C - 0.12),
+      frontRight: rect(R[0] + 0.05, -C - 0.7, R[1], -C - 0.12),
+    }
+  }
+  return {
+    backLeft: rect(L[0], C + 0.12, L[1], C + 0.7),
+    backRight: rect(R[0], C + 0.12, R[1], C + 0.7),
+    frontLeft: rect(L[0], H - 0.7, L[1], H - 0.12),
+    frontRight: rect(R[0], H - 0.7, R[1], H - 0.12),
+  }
+}
+
 export function columnsFor(departmentCount: number): number {
   return Math.max(4, Math.ceil(departmentCount / 2))
 }
@@ -183,7 +214,9 @@ export function layoutBuilding(departments: DepartmentPlan[]): Building {
     const door = { x: cx, z: row === 'back' ? -C : C }
     // Back-row signs hang over the corridor wall; front-row signs sit on the front wall.
     const sign = row === 'back' ? { x: cx - 1.9, z: -C } : { x: cx, z: H }
-    rooms.push({ departmentId: department.id, index: i, row, bounds, door, sign })
+    const decor = decorSlots(cx, row)
+    obstacles.push(...Object.values(decor))
+    rooms.push({ departmentId: department.id, index: i, row, bounds, door, sign, decor })
 
     // Desks: rows counted from the room's back edge (the outer wall or the corridor).
     const z0 = bounds.z0

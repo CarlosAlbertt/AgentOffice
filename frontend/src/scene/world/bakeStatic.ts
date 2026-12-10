@@ -52,3 +52,22 @@ export function bakeStatic(root: Object3D, joints: Set<Object3D>): BufferGeometr
   }
   return created
 }
+
+/**
+ * Cheap contact shading baked into vertex colours: sides of furniture and walls darken towards the
+ * floor, like the soft shadow a real room collects in its corners. Faces looking up are left alone.
+ * Expects geometry in floor coordinates (y = 0 on the floor), as `bakeStatic` leaves it at the root.
+ */
+export function shadeContacts(geometry: BufferGeometry, depth = 0.45, strength = 0.3) {
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  const color = geometry.getAttribute('color')
+  if (!position || !normal || !color) return
+  for (let i = 0; i < position.count; i++) {
+    if (normal.getY(i) > 0.6) continue
+    const t = Math.min(1, Math.max(0, position.getY(i) / depth))
+    const k = 1 - strength * (1 - t * t * (3 - 2 * t))
+    color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k)
+  }
+  color.needsUpdate = true
+}

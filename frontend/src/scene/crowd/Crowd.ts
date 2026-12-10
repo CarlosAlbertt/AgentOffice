@@ -4,6 +4,7 @@ import {
   DynamicDrawUsage,
   InstancedMesh,
   type Material,
+  Matrix4,
   MeshBasicMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
@@ -16,6 +17,8 @@ import type { Building, SpotKind } from '../../domain/building'
 import { NavGrid } from '../../domain/nav'
 import { type AgentInput, OfficeSim, hash } from '../../domain/simulation'
 import type { Activity, AgentStatus, Department } from '../../types'
+import { type Accessory, themeFor } from '../world/themes'
+import { type AccessoryJoint, accessoryGeometry } from './accessories'
 import { PARTS, type Part, createRig, partGeometries, poseRig } from './rig'
 
 // Everything the agents do on screen, outside React: steps the simulation, poses one shared rig per
@@ -64,6 +67,10 @@ export class Crowd {
   private readonly sim: OfficeSim
   private readonly building: Building
   private readonly parts: Record<Part, InstancedMesh>
+  /** One mesh per accessory worn in this building; each agent shows only its department's. */
+  private readonly accessories: { kind: Accessory; joint: AccessoryJoint; mesh: InstancedMesh }[] = []
+  /** Per agent: which accessory mesh it wears and its instance there (instances are only the wearers). */
+  private readonly wearing: ({ mesh: InstancedMesh; joint: AccessoryJoint; slot: number } | undefined)[]
   private readonly materials: Material[]
   private readonly rig = createRig()
   private readonly spotKinds: Map<string, SpotKind>
@@ -94,14 +101,17 @@ export class Crowd {
     const visor = new MeshStandardMaterial({ color: '#1b2130', roughness: 0.2, metalness: 0.2 })
     const glow = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false })
     const blob = new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.2, depthWrite: false })
+    const blush = new MeshBasicMaterial({ color: '#ff8fb1', transparent: true, opacity: 0.85 })
+    const worn = new MeshLambertMaterial({ vertexColors: true })
     const packet = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false, transparent: true, blending: AdditiveBlending, depthWrite: false })
-    this.materials = [graphite, cloth, helmet, visor, glow, blob, packet]
+    this.materials = [graphite, cloth, helmet, visor, glow, blob, packet, blush, worn]
     const material: Record<Part, Material> = {
       legL: graphite, legR: graphite, antenna: graphite,
       torso: cloth, armL: cloth, armR: cloth,
       helmet, visor,
       eyeL: glow, eyeR: glow, tip: glow, marker: glow,
       blob,
+      cheeks: blush,
     }
     // The whole building as bounds: instances move every frame, so per-frame bounds are not worth it.
     const b = building.bounds
@@ -112,13 +122,30 @@ export class Crowd {
       mesh.instanceMatrix.setUsage(DynamicDrawUsage)
       mesh.count = this.ids.length
       mesh.boundingSphere = bounds
-      if (part !== 'blob' && part !== 'marker' && !part.startsWith('eye')) this.shadowParts.add(mesh)
+      if (part !== 'blob' && part !== 'marker' && part !== 'cheeks' && !part.startsWith('eye')) this.shadowParts.add(mesh)
       mesh.receiveShadow = false
       mesh.name = `agents-${part}`
       parts[part] = mesh
     }
     this.parts = parts
-    this.meshes = PARTS.map((p) => parts[p])
+
+    // Accessories: whatever the department's theme says its agents wear.
+    const byDepartment = new Map(building.rooms.map((r) => [r.departmentId, themeFor(r.departmentId, r.index).accessory]))
+    const kinds = this.ids.map((id) => byDepartment.get(building.desks[id].departmentId))
+    this.wearing = kinds.map(() => undefined)
+    for (const kind of new Set(kinds)) {
+      if (!kind) continue
+      const wearers = kinds.flatMap((k, i) => (k === kind ? [i] : []))
+      const { geometry, joint } = accessoryGeometry(kind)
+      const mesh = new InstancedMesh(geometry, worn, wearers.length)
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+      mesh.boundingSphere = bounds
+      mesh.name = `agents-${kind}`
+      this.shadowParts.add(mesh)
+      this.accessories.push({ kind, joint, mesh })
+      wearers.forEach((i, slot) => (this.wearing[i] = { mesh, joint, slot }))
+    }
+    this.meshes = [...PARTS.map((p) => parts[p]), ...this.accessories.map((a) => a.mesh)]
     // Colour buffers exist from the start, so materials compile once with instance colours.
     for (const part of ['helmet', 'torso', 'armL', 'armR', 'eyeL', 'eyeR', 'tip', 'marker'] as const) {
       for (let i = 0; i < n; i++) parts[part].setColorAt(i, TINT)
@@ -228,6 +255,8 @@ export class Crowd {
         still: reducedMotion,
       })
       for (const part of PARTS) this.parts[part].setMatrixAt(i, this.rig.nodes[part].matrixWorld)
+      const worn = this.wearing[i]
+      if (worn) worn.mesh.setMatrixAt(worn.slot, (worn.joint === 'head' ? this.rig.head : this.rig.spine).matrixWorld)
       if (blink) {
         for (const eye of ['eyeL', 'eyeR'] as const) {
           this.dummy.matrix.copy(this.rig.nodes[eye].matrixWorld)
@@ -256,8 +285,9 @@ export class Crowd {
   }
 
   private hide(i: number) {
-    this.dummy.matrix.makeScale(0, 0, 0)
-    for (const part of PARTS) this.parts[part].setMatrixAt(i, this.dummy.matrix)
+    for (const part of PARTS) this.parts[part].setMatrixAt(i, HIDDEN)
+    const worn = this.wearing[i]
+    if (worn) worn.mesh.setMatrixAt(worn.slot, HIDDEN)
   }
 
   private sendPacket(fromId: string, toId: string) {
@@ -312,3 +342,4 @@ export class Crowd {
 
 const TINT = new Color('#fbf7ef')
 const SQUASH = new Vector3(1, 0.12, 1)
+const HIDDEN = new Matrix4().makeScale(0, 0, 0)

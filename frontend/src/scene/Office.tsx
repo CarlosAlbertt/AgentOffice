@@ -1,7 +1,7 @@
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { PMREMGenerator } from 'three'
+import { NeutralToneMapping, PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useOffice } from '../store/officeStore'
 import { AgentCrowd } from './AgentCrowd'
@@ -68,7 +68,7 @@ export function Office() {
       shadows="percentage"
       dpr={quality.dpr}
       // Ask laptops with two GPUs for the dedicated one.
-      gl={{ powerPreference: 'high-performance', antialias: quality.antialias }}
+      gl={{ powerPreference: 'high-performance', antialias: quality.antialias, toneMapping: NeutralToneMapping }}
       camera={{ fov: 40, near: 0.1, far: 260, position: [0, 25, 26] }}
       onPointerMissed={() => focus(null)}
       aria-label="Edificio de oficinas en 3D con los agentes de cada departamento"

@@ -49,3 +49,39 @@ export function mapToAtlas(geometry: BufferGeometry, rect: Rect, size = ATLAS_SI
   uv.needsUpdate = true
   return geometry
 }
+
+/**
+ * Second canvas for each department's own look: rugs, wallpapers and the pictures on its walls.
+ * Same size as the main atlas, so `mapToAtlas` works for both.
+ */
+export const DECOR = {
+  rugDir: { x: 0, y: 0, w: 512, h: 512 },
+  rugDev: { x: 512, y: 0, w: 512, h: 512 },
+  rugSis: { x: 1024, y: 0, w: 512, h: 512 },
+  rugFin: { x: 1536, y: 0, w: 512, h: 512 },
+  rugMkt: { x: 0, y: 512, w: 512, h: 512 },
+  rugLeg: { x: 512, y: 512, w: 512, h: 512 },
+  rugVen: { x: 1024, y: 512, w: 512, h: 512 },
+  rugRrhh: { x: 1536, y: 512, w: 512, h: 512 },
+  wallDir: { x: 0, y: 1024, w: 256, h: 256 },
+  wallDev: { x: 256, y: 1024, w: 256, h: 256 },
+  wallSis: { x: 512, y: 1024, w: 256, h: 256 },
+  wallFin: { x: 768, y: 1024, w: 256, h: 256 },
+  wallMkt: { x: 1024, y: 1024, w: 256, h: 256 },
+  wallLeg: { x: 1280, y: 1024, w: 256, h: 256 },
+  wallVen: { x: 1536, y: 1024, w: 256, h: 256 },
+  wallRrhh: { x: 1792, y: 1024, w: 256, h: 256 },
+  painting: { x: 0, y: 1280, w: 512, h: 384 },
+  whiteboard: { x: 512, y: 1280, w: 512, h: 320 },
+  moodboard: { x: 1024, y: 1280, w: 512, h: 384 },
+  photoBoard: { x: 1536, y: 1280, w: 512, h: 384 },
+  chart: { x: 0, y: 1664, w: 384, h: 384 },
+  diploma: { x: 384, y: 1664, w: 256, h: 320 },
+  kanban: { x: 640, y: 1664, w: 384, h: 256 },
+  openSign: { x: 1024, y: 1664, w: 256, h: 128 },
+  rackLeds: { x: 1024, y: 1792, w: 128, h: 256 },
+  canvasArt: { x: 1280, y: 1664, w: 256, h: 320 },
+  chalkSign: { x: 1536, y: 1664, w: 256, h: 320 },
+  codeScreen: { x: 1792, y: 1664, w: 256, h: 160 },
+  dashboard: { x: 1792, y: 1824, w: 256, h: 160 },
+} satisfies Record<string, Rect>

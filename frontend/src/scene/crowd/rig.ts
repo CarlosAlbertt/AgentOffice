@@ -16,7 +16,7 @@ import type { Pose } from '../../domain/simulation'
 // hoodie, stubby limbs) in a dozen shapes. One rig of Object3D joints is posed per agent and its
 // world matrices are copied into instanced meshes, so 30 agents cost ten draw calls.
 
-export const PARTS = ['legL', 'legR', 'torso', 'armL', 'armR', 'helmet', 'visor', 'eyeL', 'eyeR', 'antenna', 'tip', 'marker', 'blob'] as const
+export const PARTS = ['legL', 'legR', 'torso', 'armL', 'armR', 'helmet', 'visor', 'eyeL', 'eyeR', 'antenna', 'tip', 'marker', 'blob', 'cheeks'] as const
 export type Part = (typeof PARTS)[number]
 
 const HEAD_SCALE: [number, number, number] = [1.08, 0.9, 0.98]
@@ -39,7 +39,10 @@ export function partGeometries(): Record<Part, BufferGeometry> {
   const tip = new SphereGeometry(0.035, 10, 8).translate(0, 0.6, 0)
   const marker = new OctahedronGeometry(0.085, 0).scale(1, 1.35, 1)
   const blob = new CircleGeometry(0.3, 20).rotateX(-Math.PI / 2)
-  return { legL: leg, legR: leg.clone(), torso, armL: arm, armR: arm.clone(), helmet, visor, eyeL: eye, eyeR: eye.clone(), antenna, tip, marker, blob }
+  // Blush under the eyes, lying on the visor.
+  const cheek = (side: number) => new SphereGeometry(0.036, 10, 6).scale(1.25, 0.7, 0.25).rotateY(side * 0.56).translate(side * 0.14, 0.17, 0.236)
+  const cheeks = mergeGeometries([cheek(1), cheek(-1)]) as BufferGeometry
+  return { legL: leg, legR: leg.clone(), torso, armL: arm, armR: arm.clone(), helmet, visor, eyeL: eye, eyeR: eye.clone(), antenna, tip, marker, blob, cheeks }
 }
 
 export interface Rig {
@@ -74,7 +77,8 @@ export function createRig(): Rig {
   const tip = node(head)
   const marker = node(root, 0, 1.45, 0)
   const blob = node(root, 0, 0.012, 0)
-  return { root, hips, spine, head, nodes: { legL, legR, torso, armL, armR, helmet, visor, eyeL, eyeR, antenna, tip, marker, blob } }
+  const cheeks = node(head)
+  return { root, hips, spine, head, nodes: { legL, legR, torso, armL, armR, helmet, visor, eyeL, eyeR, antenna, tip, marker, blob, cheeks } }
 }
 
 export interface PoseInput {

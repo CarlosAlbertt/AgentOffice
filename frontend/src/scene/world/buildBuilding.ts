@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, Group, Mesh, type Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type BufferGeometry, ConeGeometry } from 'three'
+import { CatmullRomCurve3, CircleGeometry, CylinderGeometry, Group, Mesh, type Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type BufferGeometry, ConeGeometry } from 'three'
 import {
   type Building,
   CORRIDOR_HALF,
@@ -8,9 +8,12 @@ import {
   PLAZA_WIDTH,
   type RoomLayout,
 } from '../../domain/building'
-import { bakeStatic } from './bakeStatic'
+import { bakeStatic, shadeContacts } from './bakeStatic'
 import { ATLAS, departmentSignRect } from './atlas'
-import { BOOK_COLORS, C, Kit, type WorldMaterials, monstera, mug, poster, sign, smallPlant, tallPlant } from './kit'
+import { BOOK_COLORS, C, Kit, type WorldMaterials, monstera, mug, sign, smallPlant, tallPlant } from './kit'
+import { deskExtras, dressRoom, furnishRoom } from './decorate'
+import { outdoors } from './outdoors'
+import { type Theme, themeFor } from './themes'
 
 // The office building around the agents: department rooms on both sides of a central plaza (café
 // and games at the back, lounge and ping-pong at the front), a corridor across. Dollhouse: no roof,
@@ -37,8 +40,6 @@ export interface DepartmentLook {
   id: string
   color: string
 }
-
-const softly = (color: string, k: number) => `#${new Color(color).lerp(new Color(C.cream), k).getHexString()}`
 
 /** The tall outer walls: windows on the back wall, one per room and two per wing. */
 function shell(k: Kit, b: Building) {
@@ -114,40 +115,22 @@ function partitions(k: Kit, b: Building) {
   }
 }
 
-function floors(k: Kit, b: Building, looks: Map<string, string>) {
+function floors(k: Kit, b: Building) {
   const { x0, x1 } = b.bounds
   k.add(new PlaneGeometry(x1 - x0, 2 * HALF_DEPTH), '#ffffff', 0, 0, 0, { rx: -Math.PI / 2, mat: 'floor', shadow: false })
-  // Each room's own carpet, a soft version of the department colour.
-  for (const room of b.rooms) {
-    const r = room.bounds
-    const color = softly(looks.get(room.departmentId) ?? C.sage, 0.62)
-    k.add(new PlaneGeometry(r.x1 - r.x0 - 0.7, r.z1 - r.z0 - 0.7), color, (r.x0 + r.x1) / 2, 0.006, (r.z0 + r.z1) / 2, { rx: -Math.PI / 2, shadow: false })
-  }
   // Corridor runner with a border.
   const c = b.corridor
   k.add(new PlaneGeometry(c.x1 - c.x0, 1.7), '#8f5a43', 0, 0.006, 0, { rx: -Math.PI / 2, shadow: false })
   k.add(new PlaneGeometry(c.x1 - c.x0 - 0.2, 1.45), '#c98a6b', 0, 0.008, 0, { rx: -Math.PI / 2, shadow: false })
-  // Outside: lawn, a pavement in front and a few trees.
-  k.add(new PlaneGeometry(200, 140), '#9db58a', 0, -0.03, 0, { rx: -Math.PI / 2, mat: 'surface', shadow: false })
-  k.add(new PlaneGeometry(x1 - x0 + 6, 3.2), '#d9d0c2', 0, -0.02, HALF_DEPTH + 2, { rx: -Math.PI / 2, mat: 'surface', shadow: false })
-  // Trees are outdoors: unlit and tinted with the ground, so they darken at night.
-  const outdoors = { mat: 'surface' as const, shadow: false }
-  for (let x = x0 - 3; x <= x1 + 3; x += 8.5) {
-    const t = k.at(x, HALF_DEPTH + 7.5)
-    k.cyl(0.09, 0.13, 1.6, '#6b4a33', 0, 0.8, 0, { parent: t, ...outdoors }, 7)
-    k.ball(0.95, '#7fb06a', 0, 2.1, 0, { parent: t, ...outdoors }, 10)
-    k.ball(0.6, '#a2cc85', 0.45, 2.55, 0.25, { parent: t, ...outdoors }, 8)
-    k.ball(0.55, '#5f8f52', -0.5, 1.75, -0.2, { parent: t, ...outdoors }, 8)
-  }
 }
 
 /** One workstation: desk, laptop, lamp, chair; a cardboard box marks a desk waiting for its agent. */
-function desk(k: Kit, out: BuiltBuilding, x: number, z: number, color: string, seed: number, planned: boolean) {
+function desk(k: Kit, out: BuiltBuilding, x: number, z: number, color: string, seed: number, planned: boolean, theme: Theme) {
   const d = k.at(x, z)
   const top = 0.72
-  k.box(1.08, 0.05, 0.64, C.oak, 0, top, 0, { parent: d })
-  for (const s of [-1, 1]) k.box(0.04, top - 0.03, 0.56, C.charcoal, s * 0.5, (top - 0.03) / 2, 0, { parent: d, shadow: false })
-  k.box(0.96, 0.18, 0.02, C.walnut, 0, top - 0.14, 0.25, { parent: d, shadow: false }) // modesty panel
+  k.soft(1.08, 0.05, 0.64, 0.02, theme.deskTop, 0, top, 0, { parent: d })
+  for (const s of [-1, 1]) k.box(0.04, top - 0.03, 0.56, theme.deskFrame, s * 0.5, (top - 0.03) / 2, 0, { parent: d, shadow: false })
+  k.box(0.96, 0.18, 0.02, theme.deskFrame, 0, top - 0.14, 0.25, { parent: d, shadow: false }) // modesty panel
 
   if (planned) {
     k.box(0.42, 0.3, 0.34, '#c9a26b', -0.1, top + 0.17, 0.02, { parent: d, ry: 0.2 })
@@ -158,8 +141,10 @@ function desk(k: Kit, out: BuiltBuilding, x: number, z: number, color: string, s
     k.box(0.36, 0.24, 0.015, '#c6c9cf', 0, top + 0.15, 0.11, { parent: d, mat: 'glossy', rx: -0.25 })
     k.ball(0.025, color, 0, top + 0.16, 0.125, { parent: d, mat: 'glossy', shadow: false }, 6)
     mug(k, d, -0.38, top + 0.025, -0.12, BOOK_COLORS[seed % BOOK_COLORS.length], seed)
-    if (seed % 3 === 0) smallPlant(k, -0.36, top + 0.025, 0.16, 0.42, seed % 2 ? 'succulent' : 'bush')
-    else if (seed % 3 === 1) {
+    deskExtras(k, d, top, theme, seed, color)
+    // Sales keeps the free corner for a plant or a pile of catalogues; the others fill it themselves.
+    if (theme.id === 'ven' && seed % 3 === 0) smallPlant(k, -0.36, top + 0.025, 0.16, 0.42, seed % 2 ? 'succulent' : 'bush', d)
+    else if (theme.id === 'ven' && seed % 3 === 1) {
       for (let i = 0; i < 3; i++) k.box(0.22, 0.04, 0.16, BOOK_COLORS[(seed + i * 3) % BOOK_COLORS.length], -0.34, top + 0.045 + i * 0.04, 0.14, { parent: d, ry: i * 0.2, shadow: false })
     }
   }
@@ -170,10 +155,12 @@ function desk(k: Kit, out: BuiltBuilding, x: number, z: number, color: string, s
   k.add(new ConeGeometry(0.08, 0.1, 12, 1, true), '#ffffff', -0.04, 0.32, 0, { parent: lamp, mat: 'shade', shadow: false })
   out.lampGlows.push(new Vector3(x + 0.38, top + 0.3, z + 0.18))
 
-  // Office chair behind the desk, in the department colour.
+  // Office chair behind the desk: the department colour, or leather in the formal departments.
   const ch = k.at(x, z - 0.55)
-  k.cyl(0.21, 0.21, 0.06, color, 0, 0.33, 0, { parent: ch }, 14)
-  k.soft(0.4, 0.34, 0.06, 0.03, color, 0, 0.55, -0.21, { parent: ch, rx: 0.08 })
+  const seat = theme.chair ?? color
+  const tall = theme.id === 'dir' || theme.id === 'leg'
+  k.soft(0.44, 0.08, 0.42, 0.035, seat, 0, 0.34, 0, { parent: ch })
+  k.soft(0.42, tall ? 0.5 : 0.36, 0.08, 0.04, seat, 0, tall ? 0.63 : 0.56, -0.2, { parent: ch, rx: 0.08 })
   k.cyl(0.025, 0.025, 0.28, C.charcoal, 0, 0.17, 0, { parent: ch, shadow: false }, 6)
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2
@@ -181,22 +168,13 @@ function desk(k: Kit, out: BuiltBuilding, x: number, z: number, color: string, s
   }
 }
 
-function room(k: Kit, out: BuiltBuilding, b: Building, r: RoomLayout, color: string, signIndex: number) {
-  const { x0, x1, z0, z1 } = r.bounds
-  const cx = (x0 + x1) / 2
+function room(k: Kit, out: BuiltBuilding, b: Building, r: RoomLayout, color: string, signIndex: number, theme: Theme) {
   let seed = r.index * 7
-  for (const d of Object.values(b.desks)) if (d.departmentId === r.departmentId) desk(k, out, d.x, d.z, color, seed++, false)
-  for (const d of b.freeDesks) if (d.departmentId === r.departmentId) desk(k, out, d.x, d.z, color, seed++, true)
-
-  // Plants in the corners away from the door; a poster between the windows of back rooms.
-  if (r.row === 'back') {
-    tallPlant(k, x0 + 0.45, z0 + 0.5, 0.62)
-    smallPlant(k, x1 - 0.4, z1 - 0.4, 0, 0.95)
-    poster(k, r.index % 2 ? ATLAS.posterLeaf : ATLAS.posterSunset, 0.62, 0.92, cx + 2.25, 1.75, z0 + 0.03)
-  } else {
-    tallPlant(k, x1 - 0.45, z1 - 0.55, 0.6)
-    smallPlant(k, x0 + 0.4, z0 + 0.4, 0, 0.95)
-  }
+  for (const d of Object.values(b.desks)) if (d.departmentId === r.departmentId) desk(k, out, d.x, d.z, color, seed++, false, theme)
+  for (const d of b.freeDesks) if (d.departmentId === r.departmentId) desk(k, out, d.x, d.z, color, seed++, true, theme)
+  // Rug, panels, wallpaper and the department's own furniture.
+  dressRoom(k, r, theme)
+  furnishRoom(k, r, theme, color)
   // Name sign facing the camera: on posts over the corridor wall, or on the front planter.
   if (signIndex >= 0) {
     const g = k.at(r.sign.x, r.sign.z + (r.row === 'back' ? 0.08 : 0.32), 0, r.row === 'back' ? 1.45 : FRONT_WALL_HEIGHT + 0.42)
@@ -443,10 +421,14 @@ export function buildBuilding(mats: WorldMaterials, b: Building, departments: De
   const k = new Kit(mats, root)
   const looks = new Map(departments.map((d) => [d.id, d.color]))
 
-  floors(k, b, looks)
+  floors(k, b)
+  outdoors(k, out, b)
   shell(k, b)
   partitions(k, b)
-  for (const r of b.rooms) room(k, out, b, r, looks.get(r.departmentId) ?? C.sage, departments.findIndex((d) => d.id === r.departmentId))
+  for (const r of b.rooms) {
+    const index = departments.findIndex((d) => d.id === r.departmentId)
+    room(k, out, b, r, looks.get(r.departmentId) ?? C.sage, index, themeFor(r.departmentId, index))
+  }
   cafe(k, out)
   leisure(k, out)
   beanbags(k, b)
@@ -455,6 +437,9 @@ export function buildBuilding(mats: WorldMaterials, b: Building, departments: De
   stringLights(k, out, b)
 
   out.geometries = bakeStatic(root, new Set<Object3D>([out.hourHand, out.minuteHand]))
+  for (const child of root.children) {
+    if (child instanceof Mesh && (child.material === mats.matte || child.material === mats.glossy)) shadeContacts(child.geometry)
+  }
   // Ground and carpets only receive shadows.
   root.traverse((o) => {
     if (o instanceof Mesh && o.material === mats.floor) o.castShadow = false

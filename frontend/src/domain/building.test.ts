@@ -45,6 +45,28 @@ describe('layoutBuilding', () => {
     expect(building.freeDesks.filter((d) => d.departmentId === 'ven')).toHaveLength(2)
   })
 
+  it("keeps each room's furniture corners inside the room and clear of every desk", () => {
+    const full = layoutBuilding([{ id: 'a', agents: agents('a', 8) }, { id: 'b', agents: agents('b', 8) }, { id: 'c', agents: agents('c', 8) }])
+    for (const room of full.rooms) {
+      const corners = Object.values(room.decor)
+      expect(corners.length).toBe(room.row === 'back' ? 5 : 4)
+      for (const c of corners) {
+        expect(inside({ x: c.x0, z: c.z0 }, room.bounds) && inside({ x: c.x1, z: c.z1 }, room.bounds)).toBe(true)
+        for (const d of Object.values(full.desks)) {
+          const desk = { x0: d.x - 0.55, z0: d.z - 0.33, x1: d.x + 0.55, z1: d.z + 0.33 }
+          expect(overlaps(c, desk)).toBe(false)
+        }
+      }
+    }
+    // A room with all eight desks taken is still fully reachable around its furniture.
+    const nav = NavGrid.fromBuilding(full)
+    const start = full.desks.a0.seat
+    for (const d of Object.values(full.desks)) {
+      expect(nav.findPath(start, d.seat)).not.toBeNull()
+      expect(nav.findPath(start, d.visitor)).not.toBeNull()
+    }
+  })
+
   it('grows sideways when there are more than eight departments', () => {
     const many = Array.from({ length: 11 }, (_, i) => ({ id: `d${i}`, agents: agents(`d${i}-`, 1) }))
     const wide = layoutBuilding(many)

@@ -4,7 +4,7 @@ import { ATLAS, ATLAS_SIZE, DEPARTMENT_SIGNS, type Rect, departmentSignRect } fr
 // Every texture of the office is drawn here at start-up: no image downloads, works offline.
 // A seeded random keeps the office identical on every visit.
 
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let s = seed >>> 0
   return () => {
     s = (s * 1664525 + 1013904223) >>> 0
@@ -12,7 +12,7 @@ function seeded(seed: number) {
   }
 }
 
-function canvas(w: number, h: number) {
+export function canvas(w: number, h: number) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
@@ -21,15 +21,15 @@ function canvas(w: number, h: number) {
   return { c, g }
 }
 
-function texture(c: HTMLCanvasElement, srgb = true) {
+export function texture(c: HTMLCanvasElement, srgb = true) {
   const t = new CanvasTexture(c)
   if (srgb) t.colorSpace = SRGBColorSpace
   t.anisotropy = 4
   return t
 }
 
-const SERIF = 'Georgia, "Times New Roman", serif'
-const HAND = '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive'
+export const SERIF = 'Georgia, "Times New Roman", serif'
+export const HAND = '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive'
 
 // ---------- floor ----------
 
@@ -70,7 +70,7 @@ export function floorTexture() {
 
 // ---------- atlas ----------
 
-function inRect(g: CanvasRenderingContext2D, r: Rect, draw: (w: number, h: number) => void) {
+export function inRect(g: CanvasRenderingContext2D, r: Rect, draw: (w: number, h: number) => void) {
   g.save()
   g.beginPath()
   g.rect(r.x, r.y, r.w, r.h)
@@ -80,7 +80,7 @@ function inRect(g: CanvasRenderingContext2D, r: Rect, draw: (w: number, h: numbe
   g.restore()
 }
 
-function speckle(g: CanvasRenderingContext2D, w: number, h: number, rnd: () => number, alpha = 0.06) {
+export function speckle(g: CanvasRenderingContext2D, w: number, h: number, rnd: () => number, alpha = 0.06) {
   for (let i = 0; i < (w * h) / 60; i++) {
     g.fillStyle = rnd() < 0.5 ? `rgb(0 0 0 / ${alpha})` : `rgb(255 255 255 / ${alpha})`
     g.fillRect(rnd() * w, rnd() * h, 2, 2)

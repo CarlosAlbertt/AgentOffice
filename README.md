@@ -96,6 +96,7 @@ Cada agente guarda **un estado por sesión** (ventana o terminal de Claude Code)
 - **Plano**: salas de departamento a ambos lados de una plaza central (cafetería y ocio al fondo, descanso y ping-pong delante) con un pasillo transversal. Clic en un departamento o en un agente para entrar en su sala; `Esc` para volver.
 - **Conexiones reales**: cuando Claude lanza un subagente o un agente usa una skill o un conector, el backend guarda quién lo pidió (`fromAgentId`). En 3D, un sobre vuela de una mesa a otra y el agente camina hasta la mesa del otro; en el panel aparece en «Conexiones recientes» y en el feed como `Ingeniero → Especialista Excel`.
 - **Libres**: tras unos segundos sin trabajo se levantan a descansar en un sitio libre y vuelven solos; si les llega trabajo, regresan a su mesa.
+- **Cada sala, con su estilo**: alfombra, papel pintado, muebles y hasta lo que llevan puesto sus agentes (corona en Dirección, cascos en Programación, casco de obra en Sistemas, visera en Finanzas, boina en Marketing, pajarita en Legal, auricular con micro en Ventas, flor en RR. HH.). Fuera, un jardín con farolas que se encienden de noche. Detalle en [ADR 006](docs/adr/006-estilo-acogedor-y-temas.md).
 - Detalle y plan de la fase 2 (colaboración real entre agentes LLM con memoria que tú apruebas) en [ADR 005](docs/adr/005-edificio-y-ecosistema.md).
 
 ## API

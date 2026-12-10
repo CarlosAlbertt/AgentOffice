@@ -25,6 +25,7 @@ import type { WorldMaterials } from './kit'
 import { createDaylight, daylightFor } from './daylight'
 import { shownDate, useDayTime } from './dayTime'
 import { madridTime, sunPosition } from './sun'
+import { decorTexture } from './decorTexture'
 import { atlasTexture, floorTexture, glowTexture, raysTexture, skylineTexture } from './textures'
 
 const SKY_VERTEX = /* glsl */ `
@@ -121,6 +122,7 @@ function points(positions: Vector3[], material: PointsMaterial) {
 
 function createWorld(building: Building, departments: (DepartmentLook & { name: string })[]) {
   const atlas = atlasTexture(departments)
+  const decor = decorTexture()
   const floor = floorTexture()
   floor.repeat.set((building.bounds.x1 - building.bounds.x0) / 4, (building.bounds.z1 - building.bounds.z0) / 4)
   const glow = glowTexture()
@@ -146,6 +148,8 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
       side: DoubleSide,
       toneMapped: false,
     }),
+    decor: new MeshLambertMaterial({ map: decor }),
+    decorGlow: new MeshBasicMaterial({ map: decor, toneMapped: false }),
   }
   const room = buildBuilding(mats, building, departments)
 
@@ -193,7 +197,7 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
   const bulbGlow = points(room.bulbs, glowMaterial(0.42))
   const lampGlow = points(room.lampGlows, glowMaterial(1.8))
 
-  return { room, mats, sky, city, skyGeometry, cityGeometry, bulbGlow, lampGlow, textures: [atlas, floor, glow, rays, skyline] }
+  return { room, mats, sky, city, skyGeometry, cityGeometry, bulbGlow, lampGlow, textures: [atlas, decor, floor, glow, rays, skyline] }
 }
 
 type World = ReturnType<typeof createWorld>

@@ -1,6 +1,6 @@
-import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { bakeStatic } from './bakeStatic'
+import { bakeStatic, shadeContacts } from './bakeStatic'
 
 function meshCount(root: Group) {
   let n = 0
@@ -71,5 +71,22 @@ describe('bakeStatic', () => {
     bakeStatic(root, new Set([arm]))
     const shadows = arm.children.filter((c): c is Mesh => c instanceof Mesh).map((m) => m.castShadow).sort()
     expect(shadows).toEqual([false, true, true])
+  })
+})
+
+describe('shadeContacts', () => {
+  it('darkens the sides of a box towards the floor and leaves its top alone', () => {
+    const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
+    const n = box.getAttribute('position').count
+    box.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(1), 3))
+    shadeContacts(box)
+    const pos = box.getAttribute('position')
+    const nor = box.getAttribute('normal')
+    const col = box.getAttribute('color')
+    for (let i = 0; i < n; i++) {
+      if (nor.getY(i) > 0.6) expect(col.getX(i)).toBe(1)
+      else if (pos.getY(i) === 0) expect(col.getX(i)).toBeCloseTo(0.7)
+      else expect(col.getX(i)).toBe(1)
+    }
   })
 })
