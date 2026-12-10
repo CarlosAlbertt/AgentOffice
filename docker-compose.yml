@@ -1,0 +1,43 @@
+# Local stack: PostgreSQL + Spring Boot backend + nginx serving the 3D frontend.
+#   cp .env.example .env   (and set the secrets)
+#   docker compose up --build
+# Open http://localhost:8081 . Claude Code hooks post to http://localhost:8080/api/hooks/claude-code
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: agent_office
+      POSTGRES_USER: agent_office
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent_office -d agent_office"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/agent_office
+      DB_USER: agent_office
+      DB_PASSWORD: ${DB_PASSWORD}
+      AGENT_OFFICE_HOOK_TOKEN: ${AGENT_OFFICE_HOOK_TOKEN:?set AGENT_OFFICE_HOOK_TOKEN in .env}
+      AGENT_OFFICE_ALLOWED_ORIGINS: http://localhost:8081
+    # Bound to localhost only: hooks come from this machine, nobody else should reach them.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:80"
+
+volumes:
+  db-data:
