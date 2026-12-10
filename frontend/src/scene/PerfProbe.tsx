@@ -10,6 +10,7 @@ export interface PerfStats {
   triangles: number
   dpr: number
   quality: string
+  renderer: string | null
 }
 
 declare global {
@@ -23,6 +24,13 @@ declare global {
  * If cpu ms is far below the frame time, the GPU is the bottleneck (pixels, shadows); if it is
  * close, the CPU is (draw calls, scripts).
  */
+/** "ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)" → "Intel, Intel(R) UHD Graphics 620 Direct3D11…". */
+const shortRenderer = (r: string | null) => {
+  if (!r) return 'GPU desconocida'
+  const plain = r.replace(/^ANGLE \(/, '').replace(/\)$/, '')
+  return plain.length > 60 ? `${plain.slice(0, 59)}…` : plain
+}
+
 export function PerfProbe() {
   const get = useThree((s) => s.get)
   const acc = useRef({ frames: 0, since: 0, calls: 0, triangles: 0, start: 0, cpu: 0 })
@@ -65,12 +73,13 @@ export function PerfProbe() {
       calls: a.calls,
       triangles: a.triangles,
       dpr: gl.getPixelRatio(),
-      quality: effectiveLevel(useQuality.getState()),
+      quality: `${useQuality.getState().mode}/${effectiveLevel(useQuality.getState())}`,
+      renderer: useQuality.getState().renderer,
     }
     window.__agentOfficePerf = stats
     const el = document.getElementById('perf')
     if (el) {
-      el.textContent = `${stats.fps} fps · cpu ${stats.cpuMs} ms/frame · ${stats.calls} draw calls · ${Math.round(stats.triangles / 1000)}k tri · dpr ${stats.dpr} · ${stats.quality}`
+      el.textContent = `${stats.fps} fps · cpu ${stats.cpuMs} ms/frame · ${stats.calls} draw calls · ${Math.round(stats.triangles / 1000)}k tri · dpr ${stats.dpr} · ${stats.quality} · ${shortRenderer(stats.renderer)}`
     }
     a.frames = 0
     a.cpu = 0

@@ -4,6 +4,7 @@ import { openStream } from './api/stream'
 import { demoCatalog, startDemo } from './demo/demoFeed'
 import { Office } from './scene/Office'
 import { perfEnabled } from './scene/perfFlag'
+import { isSoftwareRenderer, useQuality } from './scene/quality'
 import { useOffice } from './store/officeStore'
 import { ActivityFeed } from './ui/ActivityFeed'
 import { DepartmentDetail } from './ui/DepartmentDetail'
@@ -85,6 +86,7 @@ export default function App() {
   const departments = useOffice((s) => s.departments)
   const focusId = useOffice((s) => s.focusId)
   const error = useOffice((s) => s.error)
+  const software = useQuality((s) => isSoftwareRenderer(s.renderer))
   const focused = departments.find((d) => d.id === focusId)
   const wasDemo = useRef(demo)
 
@@ -110,6 +112,12 @@ export default function App() {
           <button type="button" className="btn" onClick={() => setDemo(true)}>
             Ver demo con datos simulados
           </button>
+        </div>
+      )}
+      {software && (
+        <div className="banner banner--warn" role="alert">
+          <b>Tu navegador está dibujando el 3D sin aceleración por hardware</b>, por eso va lento. Activa
+          «Usar aceleración gráfica» en los ajustes del navegador y reinícialo.
         </div>
       )}
       <aside className="side side--left">

@@ -8,7 +8,7 @@ import { personaFor } from '../domain/personas'
 import { STATUS_COLOR, STATUS_LABEL, departmentStatus, leadAgent, moodOf } from '../domain/status'
 import { useOffice } from '../store/officeStore'
 import { CameraRig } from './CameraRig'
-import { effectiveLevel, settingsFor, useQuality } from './quality'
+import { currentSettings, useQuality } from './quality'
 import { PerfProbe } from './PerfProbe'
 import { perfEnabled } from './perfFlag'
 import { Chibi } from './Chibi'
@@ -29,6 +29,18 @@ function StudioEnvironment() {
   }, [gl])
   useEffect(() => () => env.dispose(), [env])
   return <primitive object={env} attach="environment" />
+}
+
+/** Records which GPU the browser renders with: a CPU fallback explains any slowness. */
+function GpuReport() {
+  const gl = useThree((s) => s.gl)
+  const setRenderer = useQuality((s) => s.setRenderer)
+  useEffect(() => {
+    const ctx = gl.getContext()
+    const ext = ctx.getExtension('WEBGL_debug_renderer_info')
+    setRenderer(String(ctx.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : ctx.RENDERER)))
+  }, [gl, setRenderer])
+  return null
 }
 
 function Mascots() {
@@ -69,10 +81,9 @@ function Mascots() {
 export function Office() {
   const focus = useOffice((s) => s.focus)
   const mode = useQuality((s) => s.mode)
-  const level = useQuality(effectiveLevel)
-  const degrade = useQuality((s) => s.degrade)
-  const upgrade = useQuality((s) => s.upgrade)
-  const quality = settingsFor(level, mode, window.devicePixelRatio)
+  const autoFactor = useQuality((s) => s.autoFactor)
+  const setAutoFactor = useQuality((s) => s.setAutoFactor)
+  const quality = currentSettings({ mode, autoFactor }, window.devicePixelRatio)
   return (
     <Canvas
       // Antialiasing can only be chosen when the WebGL context is created: a new key recreates it.
@@ -86,8 +97,9 @@ export function Office() {
       onPointerMissed={() => focus(null)}
       aria-label="Oficina 3D con las mascotas de cada departamento"
     >
-      {/* In auto mode, step quality down when frames drop and back up when there is headroom. */}
-      <PerformanceMonitor onDecline={degrade} onIncline={upgrade} flipflops={4} />
+      {/* Auto mode: nudges resolution down while frames drop and back up when there is headroom. */}
+      <PerformanceMonitor factor={autoFactor} step={0.1} onChange={({ factor }) => setAutoFactor(factor)} />
+      <GpuReport />
       <color attach="background" args={[BACKGROUND]} />
       <fog attach="fog" args={[BACKGROUND, 13, 36]} />
       <StudioEnvironment />

@@ -162,3 +162,4 @@ blockquote { margin: 0 0 6px; font-style: italic; color: color-mix(in srgb, var(
   background: rgb(255 255 255 / 7%); border: 1px solid var(--panel-border);
 }
 .quality option { background: #1b1c22; }
+.banner--warn { background: rgb(120 53 15 / 92%); border-color: rgb(251 191 36 / 40%); top: 124px; }

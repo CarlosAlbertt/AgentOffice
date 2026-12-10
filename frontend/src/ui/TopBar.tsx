@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { type QualityMode, useQuality } from '../scene/quality'
+import { type QualityMode, effectiveLevel, useQuality } from '../scene/quality'
 import { useOffice } from '../store/officeStore'
 import type { ConnectionState } from '../types'
 
@@ -15,7 +15,7 @@ const QUALITY_LABEL: Record<QualityMode, string> = { auto: 'Auto', alta: 'Alta',
 
 function QualitySelect() {
   const mode = useQuality((s) => s.mode)
-  const autoLevel = useQuality((s) => s.autoLevel)
+  const autoLevel = useQuality(effectiveLevel)
   const setMode = useQuality((s) => s.setMode)
   return (
     <label className="quality">
@@ -23,7 +23,7 @@ function QualitySelect() {
       <select value={mode} onChange={(e) => setMode(e.target.value as QualityMode)}>
         {(Object.keys(QUALITY_LABEL) as QualityMode[]).map((m) => (
           <option key={m} value={m}>
-            {m === 'auto' ? `Auto (${QUALITY_LABEL[autoLevel].toLowerCase()})` : QUALITY_LABEL[m]}
+            {m === 'auto' && mode === 'auto' ? `Auto (${QUALITY_LABEL[autoLevel].toLowerCase()})` : QUALITY_LABEL[m]}
           </option>
         ))}
       </select>

@@ -12,27 +12,37 @@ export interface QualitySettings {
 
 const STORAGE_KEY = 'agentoffice.quality'
 const MODES: QualityMode[] = ['auto', ...QUALITY_LEVELS]
+const MIN_AUTO_DPR = 0.6
+const MAX_DPR = 1.5
 
 /**
- * What each level costs. Pixels dominate on integrated GPUs, so the levers are resolution,
- * the shadow pass and MSAA. Antialiasing is fixed when the WebGL context is created, so only an
- * explicit "baja" turns it off (auto mode never recreates the context).
+ * Fixed levels. Pixels dominate on integrated GPUs (measured on a real laptop: 11 / 22 / 45 fps for
+ * alta / media / baja), so resolution is the main lever, then the shadow pass, then MSAA.
+ * Antialiasing is fixed when the WebGL context is created, so only an explicit "baja" turns it off.
  */
 export function settingsFor(level: QualityLevel, mode: QualityMode, deviceDpr: number): QualitySettings {
   switch (level) {
     case 'alta':
-      return { dpr: Math.min(deviceDpr, 1.5), antialias: true, shadows: true }
+      return { dpr: Math.min(deviceDpr, MAX_DPR), antialias: true, shadows: true }
     case 'media':
-      // The shadow pass redraws every mascot and the floor samples it on every pixel.
       return { dpr: 1, antialias: true, shadows: false }
     case 'baja':
       return { dpr: 0.75, antialias: mode !== 'baja', shadows: false }
   }
 }
 
-export const stepDown = (level: QualityLevel): QualityLevel => QUALITY_LEVELS[Math.max(0, QUALITY_LEVELS.indexOf(level) - 1)]
-export const stepUp = (level: QualityLevel): QualityLevel =>
-  QUALITY_LEVELS[Math.min(QUALITY_LEVELS.length - 1, QUALITY_LEVELS.indexOf(level) + 1)]
+/**
+ * Auto mode: resolution follows the frame-rate monitor continuously (factor 0..1), so each machine
+ * settles at the sharpest picture that keeps 50-60 fps. Shadows only when there is plenty of room.
+ */
+export function autoSettings(factor: number, deviceDpr: number): QualitySettings {
+  const k = Math.min(1, Math.max(0, factor))
+  const top = Math.max(MIN_AUTO_DPR, Math.min(deviceDpr, MAX_DPR))
+  const dpr = Math.round((MIN_AUTO_DPR + k * (top - MIN_AUTO_DPR)) * 20) / 20 // 0.05 steps: no resize churn
+  return { dpr, antialias: true, shadows: k >= 0.9 }
+}
+
+export const levelForFactor = (factor: number): QualityLevel => (factor >= 0.9 ? 'alta' : factor >= 0.5 ? 'media' : 'baja')
 
 function readMode(): QualityMode {
   try {
@@ -43,18 +53,25 @@ function readMode(): QualityMode {
   }
 }
 
+/** Renderers that mean the browser draws WebGL on the CPU: everything will be slow. */
+export const isSoftwareRenderer = (renderer: string | null) =>
+  !!renderer && /swiftshader|basic render|llvmpipe|softpipe|software/i.test(renderer)
+
 interface QualityState {
   mode: QualityMode
-  /** Level picked by the frame-rate monitor while in auto mode. */
-  autoLevel: QualityLevel
+  /** Frame-rate monitor factor while in auto mode: 1 = full quality. */
+  autoFactor: number
+  /** GPU the browser reports (when it does), for diagnostics. */
+  renderer: string | null
   setMode: (mode: QualityMode) => void
-  degrade: () => void
-  upgrade: () => void
+  setAutoFactor: (factor: number) => void
+  setRenderer: (renderer: string | null) => void
 }
 
 export const useQuality = create<QualityState>((set) => ({
   mode: readMode(),
-  autoLevel: 'alta',
+  autoFactor: 1,
+  renderer: null,
   setMode: (mode) => {
     try {
       localStorage.setItem(STORAGE_KEY, mode)
@@ -63,8 +80,12 @@ export const useQuality = create<QualityState>((set) => ({
     }
     set({ mode })
   },
-  degrade: () => set((s) => (s.mode === 'auto' ? { autoLevel: stepDown(s.autoLevel) } : s)),
-  upgrade: () => set((s) => (s.mode === 'auto' ? { autoLevel: stepUp(s.autoLevel) } : s)),
+  setAutoFactor: (autoFactor) => set({ autoFactor }),
+  setRenderer: (renderer) => set({ renderer }),
 }))
 
-export const effectiveLevel = (s: Pick<QualityState, 'mode' | 'autoLevel'>): QualityLevel => (s.mode === 'auto' ? s.autoLevel : s.mode)
+export const effectiveLevel = (s: Pick<QualityState, 'mode' | 'autoFactor'>): QualityLevel =>
+  s.mode === 'auto' ? levelForFactor(s.autoFactor) : s.mode
+
+export const currentSettings = (s: Pick<QualityState, 'mode' | 'autoFactor'>, deviceDpr: number): QualitySettings =>
+  s.mode === 'auto' ? autoSettings(s.autoFactor, deviceDpr) : settingsFor(s.mode, s.mode, deviceDpr)
