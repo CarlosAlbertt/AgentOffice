@@ -1,0 +1,398 @@
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import {
+  AdditiveBlending,
+  BufferGeometry,
+  Color,
+  type DirectionalLight,
+  DoubleSide,
+  Float32BufferAttribute,
+  type HemisphereLight,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  type PointLight,
+  type Scene,
+  Points,
+  PointsMaterial,
+  ShaderMaterial,
+  Vector3,
+} from 'three'
+import { ROOM, type RoomMaterials, buildRoom } from './buildRoom'
+import { createDaylight, daylightFor } from './daylight'
+import { shownDate, useDayTime } from './dayTime'
+import { madridTime, sunPosition } from './sun'
+import { atlasTexture, floorTexture, glowTexture, raysTexture, skylineTexture } from './textures'
+
+const SKY_VERTEX = /* glsl */ `
+varying vec3 vWorld;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`
+
+const SKY_FRAGMENT = /* glsl */ `
+uniform vec3 uTop;
+uniform vec3 uHorizon;
+uniform vec3 uSunGlow;
+uniform vec2 uSun;
+uniform vec2 uMoon;
+uniform float uMoonVis;
+uniform float uStars;
+uniform float uTime;
+uniform float uHorizonY;
+varying vec3 vWorld;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+void main() {
+  float t = clamp((vWorld.y - uHorizonY) / 3.5, 0.0, 1.0);
+  vec3 col = mix(uHorizon, uTop, sqrt(t));
+
+  float ds = distance(vWorld.xy, uSun);
+  col += uSunGlow * (exp(-ds * 0.45) * 0.55 + smoothstep(0.75, 0.6, ds) * 1.4);
+
+  vec2 g = vWorld.xy * 2.5;
+  vec2 cell = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float h = hash(cell);
+  vec2 offset = vec2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5;
+  float star = step(0.9, h) * smoothstep(0.09, 0.0, length(f - offset * 0.7));
+  star *= 0.65 + 0.35 * sin(uTime * 1.5 + h * 60.0);
+  col += vec3(star) * uStars * smoothstep(uHorizonY + 0.5, uHorizonY + 2.5, vWorld.y);
+
+  float dm = distance(vWorld.xy, uMoon);
+  col = mix(col, vec3(0.96, 0.95, 0.88), smoothstep(0.42, 0.38, dm) * uMoonVis);
+  col += vec3(0.55, 0.62, 0.85) * exp(-dm * 1.2) * 0.25 * uMoonVis;
+
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+
+const CITY_VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`
+
+const CITY_FRAGMENT = /* glsl */ `
+uniform sampler2D uMask;
+uniform vec3 uFar;
+uniform vec3 uNear;
+uniform vec3 uWindow;
+uniform float uLights;
+varying vec2 vUv;
+void main() {
+  vec4 m = texture2D(uMask, vUv);
+  if (m.r < 0.5) discard;
+  vec3 col = mix(uFar, uNear, m.b);
+  col = mix(col, col * 0.82, m.g * (1.0 - uLights));
+  col = mix(col, uWindow, m.g * uLights);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+
+const HORIZON_Y = 0.5
+const SKY_Z = -16
+const CITY_Z = -13
+const RAD = Math.PI / 180
+
+/** Where a body at (azimuth, elevation) appears on the sky plane seen through the south windows. */
+function skyPoint(azimuth: number, elevation: number, out: { x: number; y: number }) {
+  const across = Math.max(-1.3, Math.min(1.3, (((azimuth - 180 + 540) % 360) - 180) / 110))
+  out.x = across * 11
+  out.y = HORIZON_Y + 0.25 + elevation * 0.12
+  return out
+}
+
+function points(positions: Vector3[], material: PointsMaterial) {
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions.flatMap((p) => p.toArray()), 3))
+  return new Points(geometry, material)
+}
+
+function createWorld() {
+  const atlas = atlasTexture()
+  const floor = floorTexture()
+  floor.repeat.set((2 * ROOM.halfWidth) / 4, (ROOM.front - ROOM.back) / 4)
+  const glow = glowTexture()
+  const rays = raysTexture()
+  const skyline = skylineTexture()
+
+  const mats: RoomMaterials = {
+    surface: new MeshBasicMaterial({ vertexColors: true }),
+    matte: new MeshLambertMaterial({ vertexColors: true }),
+    glossy: new MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.05 }),
+    floor: new MeshLambertMaterial({ map: floor }),
+    prints: new MeshLambertMaterial({ map: atlas }),
+    shade: new MeshLambertMaterial({ color: '#f3dcb5', emissive: '#ffb35c', emissiveIntensity: 0, side: DoubleSide }),
+    bulb: new MeshBasicMaterial({ color: '#7a6f5f', toneMapped: false }),
+    screen: new MeshBasicMaterial({ map: atlas, toneMapped: false }),
+    rays: new MeshBasicMaterial({
+      map: rays,
+      color: '#ffd9a0',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      side: DoubleSide,
+      toneMapped: false,
+    }),
+  }
+  const room = buildRoom(mats)
+
+  const sky = new ShaderMaterial({
+    vertexShader: SKY_VERTEX,
+    fragmentShader: SKY_FRAGMENT,
+    uniforms: {
+      uTop: { value: new Color() },
+      uHorizon: { value: new Color() },
+      uSunGlow: { value: new Color() },
+      uSun: { value: { x: 0, y: 0 } },
+      uMoon: { value: { x: 0, y: 0 } },
+      uMoonVis: { value: 0 },
+      uStars: { value: 0 },
+      uTime: { value: 0 },
+      uHorizonY: { value: HORIZON_Y },
+    },
+    depthWrite: false,
+  })
+  const city = new ShaderMaterial({
+    vertexShader: CITY_VERTEX,
+    fragmentShader: CITY_FRAGMENT,
+    uniforms: {
+      uMask: { value: skyline },
+      uFar: { value: new Color() },
+      uNear: { value: new Color() },
+      uWindow: { value: new Color('#ffcf7a').multiplyScalar(1.3) },
+      uLights: { value: 0 },
+    },
+  })
+  const skyGeometry = new PlaneGeometry(90, 40)
+  const cityGeometry = new PlaneGeometry(48, 6)
+
+  const glowMaterial = (size: number) =>
+    new PointsMaterial({
+      map: glow,
+      size,
+      color: '#ffc06a',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+    })
+  const bulbGlow = points(room.bulbs, glowMaterial(0.42))
+  const lampGlow = points(room.lampGlows, glowMaterial(1.8))
+
+  return { room, mats, sky, city, skyGeometry, cityGeometry, bulbGlow, lampGlow, textures: [atlas, floor, glow, rays, skyline] }
+}
+
+type World = ReturnType<typeof createWorld>
+
+interface Lights {
+  key: DirectionalLight | null
+  fill: DirectionalLight | null
+  hemi: HemisphereLight | null
+  lamps: (PointLight | null)[]
+  scene: Scene
+}
+
+/** Per-frame work, outside React: follows the sun and pushes colours into lights and materials. */
+class WorldDriver {
+  private readonly world: World
+  private elevation = 0
+  private azimuth = 180
+  private started = false
+  private lastTarget = 0
+  private target = { elevation: 0, azimuth: 180 }
+  private shown = new Date(0)
+  private applied = Number.NaN
+  private readonly daylight = createDaylight()
+  private readonly dayPos = new Vector3()
+  private readonly nightPos = new Vector3(2, 12, 7)
+  private readonly spot = { x: 0, y: 0 }
+  private readonly tint = new Color()
+  private readonly light = new Color()
+
+  constructor(world: World) {
+    this.world = world
+  }
+
+  invalidate() {
+    this.applied = Number.NaN
+  }
+
+  frame(delta: number, elapsed: number, reducedMotion: boolean, lights: Lights) {
+    const { world } = this
+    const now = Date.now()
+    if (now - this.lastTarget > 1000 || !this.started) {
+      this.shown = shownDate(useDayTime.getState(), new Date(now))
+      this.target = sunPosition(this.shown)
+      this.lastTarget = now
+    }
+    // Glide to the target so switching presets sweeps the sky instead of jumping.
+    const k = !this.started || reducedMotion ? 1 : 1 - Math.exp(-delta * 1.8)
+    this.elevation += (this.target.elevation - this.elevation) * k
+    this.azimuth += (((this.target.azimuth - this.azimuth + 540) % 360) - 180) * k
+    this.started = true
+
+    // Written as !(<=) so the NaN set by invalidate() also triggers it.
+    if (!(Math.abs(this.elevation - this.applied) <= 0.02)) {
+      this.applied = this.elevation
+      this.apply(lights)
+    }
+
+    const sky = world.sky.uniforms
+    if (sky.uStars.value > 0 && !reducedMotion) sky.uTime.value += delta
+
+    // Clock hands show the time on display (the preset's, or the real one)
+    const t = madridTime(this.shown)
+    const minutes = t.minute + t.second / 60
+    world.room.minuteHand.rotation.z = -(minutes / 60) * Math.PI * 2
+    world.room.hourHand.rotation.z = -(((t.hour % 12) + minutes / 60) / 12) * Math.PI * 2
+
+    if (!reducedMotion) (world.mats.screen as MeshBasicMaterial).color.setHSL((elapsed * 0.04) % 1, 0.35, 0.82)
+  }
+
+  private apply({ key, fill, hemi, lamps, scene }: Lights) {
+    const { world, tint } = this
+    const d = daylightFor(this.elevation, this.daylight)
+    const sky = world.sky.uniforms
+    sky.uTop.value.copy(d.skyTop)
+    sky.uHorizon.value.copy(d.skyHorizon)
+    sky.uSunGlow.value.copy(d.sunGlow).multiplyScalar(Math.max(0, Math.min(1, (this.elevation + 6) / 6)))
+    sky.uSun.value = { ...skyPoint(this.azimuth, this.elevation, this.spot) }
+    sky.uMoon.value = { ...skyPoint(this.azimuth + 180, -this.elevation * 0.8 + 18, this.spot) }
+    sky.uMoonVis.value = d.stars
+    sky.uStars.value = d.stars
+
+    const city = world.city.uniforms
+    city.uFar.value.copy(d.city).lerp(d.skyHorizon, 0.35)
+    city.uNear.value.copy(d.city).multiplyScalar(0.78)
+    city.uLights.value = d.lamps
+
+    if (key) {
+      const az = this.azimuth * RAD
+      const el = Math.max(4, this.elevation) * RAD
+      // Artistic, not physical: the sun sweeps left to right but always lights the mascots' faces.
+      this.dayPos.set(-Math.sin(az) * Math.cos(el) * 14, 3 + Math.sin(el) * 14, 9)
+      key.position.lerpVectors(this.dayPos, this.nightPos, d.keyInterior)
+      key.color.copy(d.key)
+      key.intensity = d.keyIntensity
+    }
+    if (fill) {
+      fill.color.copy(d.fill)
+      fill.intensity = d.fillIntensity
+    }
+    if (hemi) {
+      hemi.color.copy(d.hemiSky)
+      hemi.groundColor.copy(d.hemiGround)
+      hemi.intensity = d.hemiIntensity
+    }
+    // Unlit walls: reproduce what a Lambert wall facing the room would get (irradiance / π).
+    const surface = (world.mats.surface as MeshBasicMaterial).color
+    surface.copy(d.hemiSky).add(this.light.copy(d.hemiGround)).multiplyScalar(0.5 * d.hemiIntensity)
+    if (key) surface.add(this.light.copy(d.key).multiplyScalar(d.keyIntensity * Math.max(0, key.position.z / key.position.length())))
+    surface.add(this.light.set('#ffb867').multiplyScalar(d.lamps * 0.3))
+    surface.multiplyScalar(1 / Math.PI)
+
+    for (const light of lamps) if (light) light.intensity = d.lamps * 5
+    ;(world.mats.shade as MeshLambertMaterial).emissiveIntensity = d.lamps * 0.95
+    ;(world.mats.bulb as MeshBasicMaterial).color.set('#7a6f5f').lerp(tint.set('#ffd27a').multiplyScalar(1.6), d.lamps)
+    const rays = world.mats.rays as MeshBasicMaterial
+    rays.opacity = d.rays * 0.16
+    rays.color.copy(d.sunGlow).lerp(tint.set('#fff3dc'), 0.4)
+    rays.visible = d.rays > 0.01
+    for (const glow of [world.bulbGlow, world.lampGlow]) {
+      ;(glow.material as PointsMaterial).opacity = d.lamps * 0.9
+      glow.visible = d.lamps > 0.02
+    }
+    scene.environmentIntensity = d.environment
+    if (scene.background instanceof Color) scene.background.copy(d.background)
+    else scene.background = d.background.clone()
+  }
+}
+
+interface Props {
+  shadows: boolean
+  lampLights: boolean
+  reducedMotion: boolean
+}
+
+/**
+ * The office around the mascots, lit by Madrid's real sun: dawn, day, sunset and a cosy night with
+ * lamps and string lights. Light and colours are recomputed from the sun's elevation each frame
+ * (cheap: a handful of uniforms), geometry never changes.
+ */
+export function OfficeWorld({ shadows, lampLights, reducedMotion }: Props) {
+  const scene = useThree((s) => s.scene)
+  const key = useRef<DirectionalLight>(null)
+  const fill = useRef<DirectionalLight>(null)
+  const hemi = useRef<HemisphereLight>(null)
+  const loungeLight = useRef<PointLight>(null)
+  const cafeLight = useRef<PointLight>(null)
+
+  const world = useMemo(() => createWorld(), [])
+  const driver = useMemo(() => new WorldDriver(world), [world])
+
+  useEffect(
+    () => () => {
+      world.room.geometries.forEach((g) => g.dispose())
+      Object.values(world.mats).forEach((m) => m.dispose())
+      ;[world.sky, world.city, world.bulbGlow.material, world.lampGlow.material].forEach((m) => (m as { dispose: () => void }).dispose())
+      ;[world.skyGeometry, world.cityGeometry, world.bulbGlow.geometry, world.lampGlow.geometry].forEach((g) => g.dispose())
+      world.textures.forEach((t) => t.dispose())
+    },
+    [world],
+  )
+
+  // Lights that mount later (quality change) need the current values: re-apply on the next frame.
+  useEffect(() => driver.invalidate(), [driver, lampLights, shadows])
+
+  useFrame((state, delta) => {
+    driver.frame(delta, state.clock.elapsedTime, reducedMotion, {
+      key: key.current,
+      fill: fill.current,
+      hemi: hemi.current,
+      lamps: [loungeLight.current, cafeLight.current],
+      scene,
+    })
+  })
+
+  return (
+    <>
+      <hemisphereLight ref={hemi} />
+      <directionalLight
+        ref={key}
+        castShadow={shadows}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-12}
+        shadow-camera-right={12}
+        shadow-camera-top={12}
+        shadow-camera-bottom={-12}
+        shadow-camera-near={1}
+        shadow-camera-far={45}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.02}
+      />
+      <directionalLight ref={fill} position={[0, 6, -14]} />
+      {lampLights && (
+        <>
+          <pointLight ref={loungeLight} position={world.room.loungeLamp} color="#ffb867" distance={7} decay={2} intensity={0} />
+          <pointLight ref={cafeLight} position={world.room.cafeLamp} color="#ffb867" distance={6} decay={2} intensity={0} />
+        </>
+      )}
+      <primitive object={world.room.root} />
+      <mesh geometry={world.skyGeometry} material={world.sky} position={[0, 12, SKY_Z]} />
+      <mesh geometry={world.cityGeometry} material={world.city} position={[0, -1.6 + 3, CITY_Z]} />
+      <primitive object={world.bulbGlow} />
+      <primitive object={world.lampGlow} />
+    </>
+  )
+}

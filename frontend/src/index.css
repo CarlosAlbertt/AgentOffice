@@ -174,3 +174,7 @@ blockquote { margin: 0 0 6px; font-style: italic; color: color-mix(in srgb, var(
 .quality option { background: #1b1c22; }
 .banner--warn p { margin: 0; }
 .banner--warn { background: rgb(120 53 15 / 92%); border-color: rgb(251 191 36 / 40%); top: 124px; }
+
+/* Madrid clock in the top bar */
+.dayclock { gap: 6px; }
+.dayclock-time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text, #f4f4f6); }

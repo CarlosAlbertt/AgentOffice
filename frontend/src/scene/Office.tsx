@@ -13,9 +13,8 @@ import { currentSettings, useQuality } from './quality'
 import { PerfProbe } from './PerfProbe'
 import { perfEnabled } from './perfFlag'
 import { Chibi } from './Chibi'
+import { OfficeWorld } from './world/OfficeWorld'
 import { useReducedMotion } from './useReducedMotion'
-
-const BACKGROUND = '#15161b'
 
 /** Studio lighting generated on the GPU: no HDRI download, works offline and behind proxies. */
 function StudioEnvironment() {
@@ -87,6 +86,7 @@ export function Office() {
   const autoFactor = useQuality((s) => s.autoFactor)
   const setAutoFactor = useQuality((s) => s.setAutoFactor)
   const quality = currentSettings({ mode, autoFactor }, window.devicePixelRatio)
+  const reducedMotion = useReducedMotion()
   return (
     <Canvas
       // Antialiasing can only be chosen when the WebGL context is created: a new key recreates it.
@@ -103,29 +103,11 @@ export function Office() {
       {/* Auto mode: nudges resolution down while frames drop and back up when there is headroom. */}
       <PerformanceMonitor factor={autoFactor} step={0.1} onChange={({ factor }) => setAutoFactor(factor)} />
       <GpuReport />
-      <color attach="background" args={[BACKGROUND]} />
-      <fog attach="fog" args={[BACKGROUND, 13, 36]} />
       <StudioEnvironment />
-      <directionalLight
-        position={[-4, 8, 7]}
-        intensity={1.5}
-        castShadow={quality.shadows}
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-7}
-        shadow-camera-right={7}
-        shadow-camera-top={5}
-        shadow-camera-bottom={-3}
-        shadow-bias={-0.0004}
-      />
-      <directionalLight position={[4, 4, -6]} intensity={0.8} />
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[120, 120]} />
-        {/* The floor covers most pixels: Lambert still takes shadows at a fraction of PBR's cost. */}
-        <meshLambertMaterial color={BACKGROUND} />
-      </mesh>
-      <gridHelper args={[40, 40, '#2a2d36', '#1e2027']} position-y={0.002} />
+      <OfficeWorld shadows={quality.shadows} lampLights={quality.lampLights} reducedMotion={reducedMotion} />
       <Mascots />
-      <OrbitControls makeDefault enableDamping maxPolarAngle={1.5} minDistance={1.1} maxDistance={22} />
+      {/* Stay on the open side of the room: from behind the walls the dollhouse cut-away shows. */}
+      <OrbitControls makeDefault enableDamping maxPolarAngle={1.5} minAzimuthAngle={-1.15} maxAzimuthAngle={1.15} minDistance={1.1} maxDistance={22} />
       <CameraRig />
       {perfEnabled() && <PerfProbe />}
     </Canvas>

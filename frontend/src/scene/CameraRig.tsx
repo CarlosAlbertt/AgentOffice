@@ -50,8 +50,9 @@ export function CameraRig() {
       // On wide screens the side panels hide ~40% of the width, so frame the arc into the middle.
       const panels = size.width > 900
       const f = Math.max(1.4, (panels ? 3.95 : 3) / aspect)
-      toPos = new Vector3(0, 1.6 * f, 7.4 * f)
-      toTarget = new Vector3(0, 0.55, 1.1)
+      // Aimed a little above the mascots so the windows and the room behind them are in the picture.
+      toPos = new Vector3(0, 1.25 * f, 7.4 * f)
+      toTarget = new Vector3(0, 1.15, 0.6)
     } else {
       const slot = slots[index]
       const base = new Vector3(slot.x, 0.12, slot.z)

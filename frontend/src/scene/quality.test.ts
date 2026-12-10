@@ -8,8 +8,8 @@ describe('fixed quality levels', () => {
   })
 
   it('drops shadows first, then resolution', () => {
-    expect(settingsFor('media', 'media', 2)).toEqual({ dpr: 1, antialias: true, shadows: false })
-    expect(settingsFor('baja', 'auto', 2)).toEqual({ dpr: 0.75, antialias: true, shadows: false })
+    expect(settingsFor('media', 'media', 2)).toEqual({ dpr: 1, antialias: true, shadows: false, lampLights: true })
+    expect(settingsFor('baja', 'auto', 2)).toEqual({ dpr: 0.75, antialias: true, shadows: false, lampLights: false })
   })
 
   it('turns antialiasing off only when the user picks "baja"', () => {
@@ -19,7 +19,7 @@ describe('fixed quality levels', () => {
 
 describe('auto quality', () => {
   it('scales resolution continuously between 0.6 and the device limit', () => {
-    expect(autoSettings(1, 2)).toEqual({ dpr: 1.5, antialias: true, shadows: true })
+    expect(autoSettings(1, 2)).toEqual({ dpr: 1.5, antialias: true, shadows: true, lampLights: true })
     expect(autoSettings(0, 2).dpr).toBe(0.6)
     expect(autoSettings(0.5, 1).dpr).toBe(0.8)
   })
