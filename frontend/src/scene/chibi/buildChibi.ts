@@ -15,6 +15,8 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   type MeshPhysicalMaterialParameters,
+  MeshStandardMaterial,
+  type MeshStandardMaterialParameters,
   type Object3D,
   PlaneGeometry,
   RepeatWrapping,
@@ -25,6 +27,7 @@ import {
   Vector2,
 } from 'three'
 import { ICON_PATH, type Persona } from '../../domain/personas'
+import { bakeStatic } from './bakeStatic'
 import { FaceRenderer, type FaceState } from './faceRenderer'
 
 /** A secondary-motion joint (antenna, ear) driven by a damped spring in the animator. */
@@ -71,8 +74,10 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
   const mix = (a: string, b: string, k: number) => col(a).lerp(col(b), k)
   const phys = (c: string | Color, o: MeshPhysicalMaterialParameters = {}) =>
     keepM(new MeshPhysicalMaterial({ color: c, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.12, ...o }))
-  const fabric = (c: string | Color) =>
-    keepM(new MeshPhysicalMaterial({ color: c, roughness: 0.85, sheen: 0.8, sheenRoughness: 0.5, sheenColor: mix(new Color(c).getStyle(), '#ffffff', 0.6) }))
+  // Clearcoat costs a second specular lobe per pixel: it is kept for the helmet, where it shows.
+  const std = (c: string | Color, o: MeshStandardMaterialParameters = {}) =>
+    keepM(new MeshStandardMaterial({ color: c, roughness: 0.3, ...o }))
+  const fabric = (c: string | Color) => keepM(new MeshStandardMaterial({ color: c, roughness: 0.85 }))
   const glow = (c: string) => keepM(new MeshBasicMaterial({ color: c, toneMapped: false }))
   const mesh = (geo: BufferGeometry, mat: Material, parent: Object3D, x = 0, y = 0, z = 0) => {
     const m = new Mesh(keepG(geo), mat)
@@ -103,14 +108,14 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
   }
 
   const helmet = phys(color, { roughness: 0.2 })
-  const shell = phys('#f4f3f0')
-  const graphite = phys('#2a2c31', { metalness: 0.5, roughness: 0.35, clearcoat: 0.4 })
+  const shell = std('#f4f3f0')
+  const graphite = std('#2a2c31', { metalness: 0.5, roughness: 0.35 })
   const hoodie = fabric('#f3f2ef')
   const hoodieDark = fabric('#dedcd6')
-  const accent = phys(color, { roughness: 0.3 })
-  const sole = phys('#fbfbfa', { roughness: 0.5 })
+  const accent = std(color, { roughness: 0.3 })
+  const sole = std('#fbfbfa', { roughness: 0.5 })
   const light = glow(persona.eye)
-  const metal = phys('#b9bec7', { metalness: 0.85, roughness: 0.25, clearcoat: 0.3 })
+  const metal = std('#b9bec7', { metalness: 0.85, roughness: 0.25 })
 
   const root = new Group()
   const body = group(root)
@@ -189,11 +194,11 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
 
   // Helmet with the visor screen.
   const head = group(spine, 0, 0.37, 0)
-  mesh(sphere(0.3, 48, 32), helmet, head, 0, 0.24, 0).scale.set(...HEAD_SCALE)
+  mesh(sphere(0.3, 36, 24), helmet, head, 0, 0.24, 0).scale.set(...HEAD_SCALE)
   const face = new FaceRenderer(persona.eye)
   textures.push(face.texture)
   const screen = mesh(
-    new SphereGeometry(0.302, 48, 24, Math.PI / 2 - 1, 2, 1.02, 1.04),
+    new SphereGeometry(0.302, 32, 16, Math.PI / 2 - 1, 2, 1.02, 1.04),
     keepM(new MeshBasicMaterial({ map: face.texture, toneMapped: false })),
     head,
     0,
@@ -203,8 +208,8 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
   screen.scale.set(...HEAD_SCALE)
   screen.castShadow = false
   const glass = mesh(
-    new SphereGeometry(0.307, 48, 24, Math.PI / 2 - 1.04, 2.08, 1, 1.08),
-    keepM(new MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.1, roughness: 0.04, clearcoat: 1, envMapIntensity: 2 })),
+    new SphereGeometry(0.307, 32, 16, Math.PI / 2 - 1.04, 2.08, 1, 1.08),
+    keepM(new MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.1, roughness: 0.04, envMapIntensity: 2 })),
     head,
     0,
     0.24,
@@ -245,7 +250,7 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
     }
   }
   if (ears === 'bunny') {
-    const inner = phys(mix(color, '#ffffff', 0.35))
+    const inner = std(mix(color, '#ffffff', 0.35))
     for (const s of [-1, 1]) {
       const pivot = group(head, s * 0.12, 0.45, -0.03)
       const base = s === -1 ? 0.75 : -0.14 // one ear flops: the alert pose lifts it.
@@ -256,7 +261,7 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
     }
   }
   if (ears === 'cat') {
-    const inner = phys(mix(color, '#ffffff', 0.45))
+    const inner = std(mix(color, '#ffffff', 0.45))
     for (const s of [-1, 1]) {
       const pivot = group(head, s * 0.17, 0.44, 0)
       const base = -s * 0.35
@@ -271,13 +276,13 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
     const mast = group(head, -0.34, 0.36, 0)
     mesh(new CylinderGeometry(0.01, 0.01, 0.14, 8), graphite, mast, 0, -0.04, 0)
     dish = group(mast, 0, 0.05, 0)
-    const bowl = mesh(new SphereGeometry(0.08, 28, 12, 0, Math.PI * 2, 0, 1.05), phys('#f4f3f0', { side: DoubleSide }), dish)
+    const bowl = mesh(new SphereGeometry(0.08, 28, 12, 0, Math.PI * 2, 0, 1.05), std('#f4f3f0', { side: DoubleSide }), dish)
     bowl.rotation.x = Math.PI * 0.62
     mesh(sphere(0.018, 12, 8), light, dish, 0, 0.02, 0.04)
   }
 
   if (persona.hat === 'hardhat') {
-    const yellow = phys('#f2c200', { roughness: 0.25 })
+    const yellow = std('#f2c200', { roughness: 0.25 })
     mesh(new SphereGeometry(0.31, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), yellow, head, 0, 0.33, 0).scale.set(1.1, 0.72, 1.03)
     mesh(new CylinderGeometry(0.345, 0.345, 0.022, 48), yellow, head, 0, 0.33, 0.035).scale.set(1.05, 1, 1.1)
     mesh(new BoxGeometry(0.05, 0.03, 0.46), yellow, head, 0, 0.545, 0)
@@ -299,7 +304,7 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
     case 'baton': {
       const b = group(rh, 0, -0.02, 0.03)
       b.rotation.x = -1.1
-      mesh(new CylinderGeometry(0.006, 0.009, 0.3, 10), phys('#ffffff'), b, 0, 0.15, 0)
+      mesh(new CylinderGeometry(0.006, 0.009, 0.3, 10), std('#ffffff'), b, 0, 0.15, 0)
       mesh(new CylinderGeometry(0.017, 0.015, 0.06, 14), graphite, b)
       break
     }
@@ -310,7 +315,7 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
       mesh(new TorusGeometry(0.062, 0.011, 10, 36), graphite, g, 0, 0.11, 0)
       mesh(
         new CircleGeometry(0.056, 30),
-        keepM(new MeshPhysicalMaterial({ color: '#cfeaff', transparent: true, opacity: 0.45, roughness: 0, clearcoat: 1 })),
+        keepM(new MeshStandardMaterial({ color: '#cfeaff', transparent: true, opacity: 0.45, roughness: 0 })),
         g,
         0,
         0.11,
@@ -328,7 +333,7 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
     case 'clipboard': {
       const g = group(lh, 0.02, 0.02, 0.06)
       g.rotation.set(-0.35, -0.4, 0.1)
-      mesh(new BoxGeometry(0.17, 0.23, 0.012), phys('#a8743f', { roughness: 0.5, clearcoat: 0.3 }), g)
+      mesh(new BoxGeometry(0.17, 0.23, 0.012), std('#a8743f', { roughness: 0.5 }), g)
       const sheet = canvasTexture(150, 190, (c) => {
         c.fillStyle = '#fff'
         c.fillRect(0, 0, 150, 190)
@@ -353,7 +358,7 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
     case 'envelope': {
       const g = group(rh, 0, -0.02, 0.05)
       g.rotation.set(-0.4, 0.3, 0)
-      mesh(new BoxGeometry(0.2, 0.13, 0.012), keepM(new MeshPhysicalMaterial({ color: '#fbfaf7', roughness: 0.6 })), g)
+      mesh(new BoxGeometry(0.2, 0.13, 0.012), keepM(new MeshStandardMaterial({ color: '#fbfaf7', roughness: 0.6 })), g)
       const flap = canvasTexture(200, 130, (c) => {
         c.fillStyle = '#fbfaf7'
         c.fillRect(0, 0, 200, 130)
@@ -375,15 +380,15 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
     case 'pencil': {
       const g = group(rh, 0, -0.02, 0.03)
       g.rotation.x = -1.25
-      mesh(new CylinderGeometry(0.017, 0.017, 0.2, 6), phys('#f5c518'), g, 0, 0.08, 0)
-      mesh(new ConeGeometry(0.017, 0.05, 6), phys('#e8c79a', { clearcoat: 0, roughness: 0.7 }), g, 0, 0.205, 0)
+      mesh(new CylinderGeometry(0.017, 0.017, 0.2, 6), std('#f5c518'), g, 0, 0.08, 0)
+      mesh(new ConeGeometry(0.017, 0.05, 6), std('#e8c79a', { roughness: 0.7 }), g, 0, 0.205, 0)
       mesh(new ConeGeometry(0.006, 0.018, 8), graphite, g, 0, 0.222, 0)
-      mesh(new CylinderGeometry(0.018, 0.018, 0.03, 12), phys('#f08aa0'), g, 0, -0.035, 0)
+      mesh(new CylinderGeometry(0.018, 0.018, 0.03, 12), std('#f08aa0'), g, 0, -0.035, 0)
       break
     }
     case 'key': {
       windKey = group(spine, 0, 0.18, -0.155)
-      const gold = phys('#d6a93a', { metalness: 0.8, roughness: 0.25 })
+      const gold = std('#d6a93a', { metalness: 0.8, roughness: 0.25 })
       mesh(new CylinderGeometry(0.014, 0.014, 0.09, 12), gold, windKey, 0, 0, -0.03).rotation.x = Math.PI / 2
       for (const s of [-1, 1]) mesh(new TorusGeometry(0.045, 0.013, 10, 28), gold, windKey, s * 0.05, 0, -0.08)
       break
@@ -426,6 +431,13 @@ export function buildChibi(color: string, persona: Persona): ChibiRig {
   )
   keyboard.rotation.x = -Math.PI / 2 + 0.25
   keyboard.castShadow = false
+
+  // Only these nodes move; everything else is merged into them (≈80 meshes → ≈25 draw calls).
+  const joints = new Set<Object3D>([root, body, spine, head, shoulder.L, shoulder.R, elbow.L, elbow.R, workProps])
+  for (const s of springs) joints.add(s.pivot)
+  if (windKey) joints.add(windKey)
+  if (dish) joints.add(dish)
+  geometries.push(...bakeStatic(root, joints))
 
   const faceState: FaceState = {
     eyes: persona.eyes,

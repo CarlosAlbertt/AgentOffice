@@ -1,6 +1,6 @@
-import { ContactShadows, OrbitControls } from '@react-three/drei'
+import { OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { arcSlots } from '../domain/layout'
@@ -8,6 +8,8 @@ import { personaFor } from '../domain/personas'
 import { STATUS_COLOR, STATUS_LABEL, departmentStatus, leadAgent, moodOf } from '../domain/status'
 import { useOffice } from '../store/officeStore'
 import { CameraRig } from './CameraRig'
+import { PerfProbe } from './PerfProbe'
+import { perfEnabled } from './perfFlag'
 import { Chibi } from './Chibi'
 import { useReducedMotion } from './useReducedMotion'
 
@@ -63,17 +65,24 @@ function Mascots() {
   })
 }
 
+// Sharp enough on HiDPI screens without paying for 4x the pixels; drops to 1 when frames suffer.
+const MAX_DPR = Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio, 1.5)
+
 export function Office() {
   const focus = useOffice((s) => s.focus)
+  const [dpr, setDpr] = useState(MAX_DPR)
   return (
     <Canvas
       className="office-canvas"
       shadows="percentage"
-      dpr={[1, 2]}
+      dpr={dpr}
+      // Ask laptops with two GPUs for the dedicated one.
+      gl={{ powerPreference: 'high-performance', antialias: true }}
       camera={{ fov: 34, near: 0.05, far: 200, position: [0, 4.5, 14] }}
       onPointerMissed={() => focus(null)}
       aria-label="Oficina 3D con las mascotas de cada departamento"
     >
+      <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(MAX_DPR)} flipflops={3} onFallback={() => setDpr(1)} />
       <color attach="background" args={[BACKGROUND]} />
       <fog attach="fog" args={[BACKGROUND, 13, 36]} />
       <StudioEnvironment />
@@ -81,7 +90,7 @@ export function Office() {
         position={[-4, 8, 7]}
         intensity={1.5}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-7}
         shadow-camera-right={7}
         shadow-camera-top={5}
@@ -94,10 +103,10 @@ export function Office() {
         <meshStandardMaterial color={BACKGROUND} roughness={0.95} />
       </mesh>
       <gridHelper args={[40, 40, '#2a2d36', '#1e2027']} position-y={0.002} />
-      <ContactShadows position={[0, 0.004, 1.5]} scale={16} blur={2.4} opacity={0.5} far={2} />
       <Mascots />
       <OrbitControls makeDefault enableDamping maxPolarAngle={1.5} minDistance={1.1} maxDistance={22} />
       <CameraRig />
+      {perfEnabled() && <PerfProbe />}
     </Canvas>
   )
 }

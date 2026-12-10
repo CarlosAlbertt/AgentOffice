@@ -21,6 +21,22 @@ export const FACE_WIDTH = 512
 export const FACE_HEIGHT = 288
 const TAU = Math.PI * 2
 
+// Expressions that move on their own (pulsing heart, spinning star, talking mouth...).
+const ANIMATED_EYES = new Set(['heart', 'star', 'dizzy'])
+const ANIMATED_MOUTHS = new Set(['wavy', 'talk'])
+const FACE_FPS = 15
+
+/**
+ * A fingerprint of what the visor would show. Equal keys mean an identical picture, so the canvas
+ * (and the texture upload to the GPU) can be skipped. Gaze is quantised to 1/20 of its range and
+ * self-animated expressions tick at 15 fps, which reads smooth on a small screen.
+ */
+export function faceKey(f: FaceState): string {
+  const animated = ANIMATED_EYES.has(f.eyes) || ANIMATED_MOUTHS.has(f.mouth) || (f.extra !== '' && f.extra !== 'check')
+  const tick = animated ? Math.floor(f.time * FACE_FPS) : 0
+  return `${f.eyes}|${f.mouth}|${f.extra}|${f.blush ? 1 : 0}|${Math.round(f.lookX * 20)}|${Math.round(f.lookY * 20)}|${f.open > 0.5 ? 1 : 0}|${tick}`
+}
+
 /**
  * The visor is a 2D canvas mapped onto a slice of the helmet sphere. Drawing faces in 2D keeps
  * expressions cheap to author and lets the glow be a plain canvas shadow instead of post-processing.
@@ -29,6 +45,7 @@ export class FaceRenderer {
   readonly texture: CanvasTexture
   private readonly g: CanvasRenderingContext2D
   private readonly color: string
+  private lastKey = ''
 
   constructor(color: string) {
     this.color = color
@@ -43,7 +60,11 @@ export class FaceRenderer {
     this.texture.anisotropy = 8
   }
 
-  draw(f: FaceState): void {
+  /** Repaints the visor only if the picture changed. Returns whether it did. */
+  draw(f: FaceState): boolean {
+    const key = faceKey(f)
+    if (key === this.lastKey) return false
+    this.lastKey = key
     const g = this.g
     const W = FACE_WIDTH
     const H = FACE_HEIGHT
@@ -92,6 +113,7 @@ export class FaceRenderer {
     g.fill()
     g.globalAlpha = 1
     this.texture.needsUpdate = true
+    return true
   }
 
   dispose(): void {

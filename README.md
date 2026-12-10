@@ -38,6 +38,8 @@ cd frontend; npm install; npm run dev
 
 Abre http://localhost:5173. Sin backend puedes abrir http://localhost:5173/?demo para ver la oficina con **datos simulados** (se indica en la barra superior).
 
+Añade `?perf` a la URL (por ejemplo `/?demo&perf`) para ver FPS, draw calls y triángulos en pantalla.
+
 ## Conectar Claude Code
 
 ### En Windows, con un comando

@@ -3,6 +3,7 @@ import { fetchActivity, fetchDepartments } from './api/client'
 import { openStream } from './api/stream'
 import { demoCatalog, startDemo } from './demo/demoFeed'
 import { Office } from './scene/Office'
+import { perfEnabled } from './scene/perfFlag'
 import { useOffice } from './store/officeStore'
 import { ActivityFeed } from './ui/ActivityFeed'
 import { DepartmentDetail } from './ui/DepartmentDetail'
@@ -101,6 +102,7 @@ export default function App() {
   return (
     <div className="app">
       <Office />
+      {perfEnabled() && <output id="perf" className="perf" />}
       <TopBar demo={demo} onToggleDemo={toggleDemo} />
       {error && !demo && (
         <div className="banner" role="alert">
