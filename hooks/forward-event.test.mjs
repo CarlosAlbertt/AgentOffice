@@ -1,4 +1,4 @@
-// Run with: node --test hooks/forward-event.test.mjs
+// Run with: node --test hooks/*.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { minimize, programOf } from './forward-event.mjs'
