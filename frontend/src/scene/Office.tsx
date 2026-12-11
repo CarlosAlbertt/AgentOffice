@@ -1,7 +1,8 @@
 import { OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { NeutralToneMapping, PMREMGenerator } from 'three'
+import { CubeCamera, HalfFloatType, LightProbe, NeutralToneMapping, WebGLCubeRenderTarget } from 'three'
+import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useOffice } from '../store/officeStore'
 import { AgentCrowd } from './AgentCrowd'
@@ -10,22 +11,36 @@ import { currentSettings, useQuality } from './quality'
 import { PerfProbe } from './PerfProbe'
 import { perfEnabled } from './perfFlag'
 import { buildingFor, looksFor, visibleTop } from './useBuilding'
-import { OfficeWorld } from './world/OfficeWorld'
+import { OfficeWorld, STUDIO_PROBE } from './world/OfficeWorld'
 import { useReducedMotion } from './useReducedMotion'
 
-/** Studio lighting generated on the GPU: no HDRI download, works offline and behind proxies. */
+/**
+ * Studio lighting generated on the GPU: no HDRI download, works offline and behind proxies. It is
+ * reduced to a light probe (9 spherical-harmonic numbers): the same soft ambient as an environment
+ * map on matte surfaces, without the two cube-map texture reads per pixel it would cost.
+ */
 function StudioEnvironment() {
   const gl = useThree((s) => s.gl)
-  const env = useMemo(() => {
-    const pmrem = new PMREMGenerator(gl)
+  const probe = useMemo(() => {
+    const p = new LightProbe()
+    p.name = STUDIO_PROBE
+    return p
+  }, [])
+  useEffect(() => {
     const room = new RoomEnvironment()
-    const texture = pmrem.fromScene(room, 0.04).texture
+    const target = new WebGLCubeRenderTarget(32, { type: HalfFloatType })
+    new CubeCamera(0.1, 100, target).update(gl, room)
+    let live = true
+    LightProbeGenerator.fromCubeRenderTarget(gl, target).then((generated) => {
+      if (live) probe.sh.copy(generated.sh)
+      target.dispose()
+    })
     room.dispose()
-    pmrem.dispose()
-    return texture
-  }, [gl])
-  useEffect(() => () => env.dispose(), [env])
-  return <primitive object={env} attach="environment" />
+    return () => {
+      live = false
+    }
+  }, [gl, probe])
+  return <primitive object={probe} />
 }
 
 /** Records which GPU the browser renders with: a CPU fallback explains any slowness. */
@@ -50,7 +65,8 @@ function Company({ shadows, lampLights, reducedMotion }: { shadows: boolean; lam
   const top = visibleTop(building, focusId, floorView)
   return (
     <>
-      <OfficeWorld building={building} departments={looks} visibleTop={top} shadows={shadows} lampLights={lampLights} reducedMotion={reducedMotion} />
+      {/* The lamps' own light only shows close up: the whole tower is drawn without it. */}
+      <OfficeWorld building={building} departments={looks} visibleTop={top} shadows={shadows} lampLights={lampLights && (focusId !== null || floorView !== null)} reducedMotion={reducedMotion} />
       <AgentCrowd building={building} visibleTop={top} solo={focusId !== null || floorView !== null} shadows={shadows} reducedMotion={reducedMotion} />
     </>
   )

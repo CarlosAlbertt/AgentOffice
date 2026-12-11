@@ -8,6 +8,7 @@ import {
   DoubleSide,
   Float32BufferAttribute,
   type HemisphereLight,
+  LightProbe,
   MeshBasicMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
@@ -114,6 +115,8 @@ const MOONLIGHT = new Color('#3a4a6e').multiplyScalar(0.55)
 /** The key light aims at the middle of the tower, from this far away. */
 const LIGHT_TARGET = new Vector3(0, 9, 0)
 const LIGHT_DISTANCE = 1.8
+/** Name of the studio light probe (see Office): its intensity follows the time of day. */
+export const STUDIO_PROBE = 'studio-probe'
 
 /** Where a body at (azimuth, elevation) appears on the sky plane behind the tower. */
 function skyPoint(azimuth: number, elevation: number, out: { x: number; y: number }) {
@@ -159,7 +162,9 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
     }),
     decor: new MeshLambertMaterial({ map: decor }),
     decorGlow: new MeshBasicMaterial({ map: decor, toneMapped: false }),
-    glass: new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }),
+    // Unlit and front faces only: panes are thin boxes, so their near face is enough, and lighting a
+    // pane that is 80% see-through is not worth a lit shader over a large part of the screen.
+    glass: new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false }),
   }
   const room = buildBuilding(mats, building, departments)
 
@@ -249,6 +254,7 @@ class WorldDriver {
   private readonly spot = { x: 0, y: 0 }
   private readonly tint = new Color()
   private readonly light = new Color()
+  private top = Number.POSITIVE_INFINITY
 
   constructor(world: World) {
     this.world = world
@@ -261,6 +267,8 @@ class WorldDriver {
   /** Hides every floor above `top`, with its lamps and glows. */
   showUpTo(top: number) {
     for (const lv of this.world.room.levels) lv.group.visible = lv.level <= top
+    this.top = top
+    this.invalidate()
   }
 
   frame(delta: number, elapsed: number, reducedMotion: boolean, lights: Lights) {
@@ -341,7 +349,14 @@ class WorldDriver {
     }
     surface.multiplyScalar(day / Math.PI).add(this.light.copy(MOONLIGHT).multiplyScalar(1 - day))
 
-    for (const light of lamps) if (light) light.intensity = d.lamps * 5
+    // Glass is tinted like the walls, warmer at night when the rooms behind it are lit.
+    ;(world.mats.glass as MeshBasicMaterial).color.copy(surface).lerp(tint.set('#ffe2b8'), d.lamps * 0.5)
+    // Every lit pixel pays for every point light, even a dark or distant one: off by day and above the cut.
+    lamps.forEach((light, i) => {
+      if (!light) return
+      light.intensity = d.lamps * 5
+      light.visible = d.lamps > 0.02 && world.room.lamps[i].level <= this.top
+    })
     ;(world.mats.shade as MeshLambertMaterial).emissiveIntensity = d.lamps * 0.95
     ;(world.mats.bulb as MeshBasicMaterial).color.set('#7a6f5f').lerp(tint.set('#ffd27a').multiplyScalar(1.6), d.lamps)
     const rays = world.mats.rays as MeshBasicMaterial
@@ -352,7 +367,8 @@ class WorldDriver {
       material.opacity = d.lamps * 0.9
       material.visible = d.lamps > 0.02
     }
-    scene.environmentIntensity = d.environment
+    const probe = scene.getObjectByName(STUDIO_PROBE)
+    if (probe instanceof LightProbe) probe.intensity = d.environment
     if (scene.background instanceof Color) scene.background.copy(d.background)
     else scene.background = d.background.clone()
   }
@@ -436,7 +452,6 @@ export function OfficeWorld({ building, departments, visibleTop, shadows, lampLi
               lamps.current[i] = l
             }}
             position={lamp.at}
-            visible={lamp.level <= visibleTop}
             color="#ffb867"
             distance={8}
             decay={2}

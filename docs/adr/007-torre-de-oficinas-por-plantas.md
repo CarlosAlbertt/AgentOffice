@@ -49,6 +49,13 @@ Hay que mantener tres cosas: los agentes caminan sin atravesar paredes (A*), se 
 
   La CPU se mantiene en ~2,5 ms por frame, así que el coste es relleno de píxeles del render por software. En GPU real no se ha medido.
 - La vista de una planta dibuja menos (las plantas superiores se ocultan).
+- **Optimización posterior (coste por píxel)**:
+  - el entorno de estudio pasa de *cubemap* a *light probe* (9 coeficientes, sin lecturas de textura por píxel);
+  - el vidrio pasa a sin iluminación y una sola cara;
+  - las luces puntuales de las lámparas se apagan de día, en las plantas ocultas y en la vista de torre (solo se ven de cerca).
+
+  Medido en SwiftShader, torre, media: 5,1 → 7,3 fps (+43 %), igual de día y de noche; alta: 4,0 → 5,0 fps (+25 %). Sin cambio visual apreciable en capturas A/B.
+  - Contrapartida: encender o apagar luces cambia el número de luces del shader y three.js recompila los materiales una vez (un tirón breve al anochecer o al cambiar de vista).
 - Añadir un tipo de zona común = una entrada en `AmenityKind`, su `furnishAmenity` (obstáculos y puntos de uso) y su función de dibujo en `amenities.ts`, con **las mismas medidas** en ambos sitios.
 
 ## Riesgos conocidos
