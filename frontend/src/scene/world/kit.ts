@@ -1,4 +1,5 @@
 import {
+  type Vector3,
   BoxGeometry,
   BufferAttribute,
   type BufferGeometry,
@@ -44,9 +45,20 @@ export interface WorldMaterials {
   decor: Material
   /** The same atlas, self-lit: screens and LEDs. */
   decorGlow: Material
+  /** Window panes and glass partitions: see-through, coloured per vertex. */
+  glass: Material
 }
 
 export type MatName = keyof WorldMaterials
+
+/** What one floor of the building collects while it is built: its group and its lights. */
+export interface LevelOut {
+  level: number
+  group: Group
+  /** String-light bulbs and lamp glows, in the floor's own coordinates. */
+  bulbs: Vector3[]
+  lampGlows: Vector3[]
+}
 
 export interface Opts {
   rx?: number

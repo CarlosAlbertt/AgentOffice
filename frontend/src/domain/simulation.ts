@@ -1,16 +1,17 @@
 import type { AgentStatus } from '../types'
-import type { Building, Point, Seat, Spot } from './building'
-import type { NavGrid } from './nav'
+import { type Building, type Point, type Seat, type Spot, levelY } from './building'
+import type { BuildingNav, Waypoint } from './nav'
 
 // What every agent does in the building, derived from real activity:
 //   - busy (working, waiting for approval, failing) → at its desk;
 //   - one agent asks another for something (a subagent, a skill, a connector) → it walks over to
 //     the other's desk, they talk for a moment, and it walks back;
-//   - free for a while → takes a break in the café, the lounge or the games area, then returns.
+//   - free for a while → takes a break (the café, the games room, the gym, the roof terrace...),
+//     usually on its own floor, then returns. Other floors are reached by lift.
 // Pure and deterministic given the clock and the random source, so it is unit-tested; the scene
 // only reads positions and poses each frame.
 
-export type Pose = 'stand' | 'walk' | 'sit' | 'type' | 'wave' | 'slump' | 'talk' | 'play'
+export type Pose = 'stand' | 'walk' | 'sit' | 'type' | 'wave' | 'slump' | 'talk' | 'play' | 'jog' | 'stretch' | 'recline'
 export type Activity = 'desk' | 'break' | 'visit' | 'hosting'
 
 export interface SimAgent {
@@ -19,8 +20,14 @@ export interface SimAgent {
   status: AgentStatus
   x: number
   z: number
+  /** Floor the agent is on (while riding a lift: the one it left). */
+  floor: number
+  /** Height of the feet: the floor's, or somewhere in a lift shaft. */
+  y: number
   yaw: number
   pose: Pose
+  /** Inside a lift: out of sight. */
+  inLift: boolean
   /** Sitting down (chair, sofa, beanbag), as opposed to standing or walking. */
   seated: boolean
   activity: Activity
@@ -30,8 +37,10 @@ export interface SimAgent {
   stride: number
   /** Break spot in use. */
   spotId: string | null
-  path: Point[]
+  path: Waypoint[]
   goal: Seat | null
+  /** Seconds left waiting at a lift door before stepping in. */
+  liftWait: number
   /** On arrival: sit, and for how long the activity lasts after arriving. */
   sitOnArrival: boolean
   stayFor: number
@@ -55,6 +64,11 @@ export const BREAK_LENGTH: [number, number] = [14, 30]
 export const VISIT_LENGTH = 5
 /** The same agent does not walk to the same colleague again before this. */
 export const VISIT_COOLDOWN = 20
+/** Lift speed, metres per second, and the wait at its door before stepping in. */
+export const LIFT_SPEED = 2.6
+export const LIFT_WAIT = 0.9
+/** Share of breaks taken on the agent's own floor; the rest go anywhere in the building. */
+const HOME_BREAKS = 0.6
 const TURN_RATE = 8
 
 const BUSY: AgentStatus[] = ['WORKING', 'WAITING', 'ERROR']
@@ -65,16 +79,18 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 export class OfficeSim {
   readonly agents = new Map<string, SimAgent>()
   private readonly building: Building
-  private readonly grid: NavGrid
+  private readonly nav: BuildingNav
   private readonly random: () => number
   private readonly taken = new Map<string, string>()
+  private readonly spots: Map<string, Spot>
   private readonly lastVisit = new Map<string, number>()
   private now = 0
 
-  constructor(building: Building, grid: NavGrid, random: () => number = Math.random) {
+  constructor(building: Building, nav: BuildingNav, random: () => number = Math.random) {
     this.building = building
-    this.grid = grid
+    this.nav = nav
     this.random = random
+    this.spots = new Map(building.spots.map((s) => [s.id, s]))
   }
 
   get time() {
@@ -104,8 +120,12 @@ export class OfficeSim {
         status: input.status,
         x: desk.seat.x,
         z: desk.seat.z,
+        floor: desk.floor,
+        y: levelY(desk.floor),
         yaw: desk.seat.yaw,
         pose: 'sit',
+        inLift: false,
+        liftWait: 0,
         seated: true,
         activity: 'desk',
         partner: null,
@@ -204,9 +224,25 @@ export class OfficeSim {
     if (a.activity === 'visit') return 'talk'
     if (a.activity === 'break') {
       const spot = this.spot(a.spotId)
-      if (spot?.kind === 'arcade' || spot?.kind === 'pingpong') return 'play'
-      if (spot?.kind === 'cooler' || spot?.kind === 'bistro') return spot.sit ? 'sit' : 'talk'
-      return spot?.sit ? 'sit' : 'stand'
+      switch (spot?.kind) {
+        case 'arcade':
+        case 'pingpong':
+          return 'play'
+        case 'treadmill':
+          return 'jog'
+        case 'mat':
+          return 'stretch'
+        case 'deckchair':
+          return 'recline'
+        case 'cooler':
+        case 'counter':
+        case 'meeting':
+          return 'talk'
+        case 'bistro':
+          return hash(a.id) % 2 ? 'talk' : 'sit'
+        default:
+          return spot?.sit ? 'sit' : 'stand'
+      }
     }
     if (!this.atDesk(a)) return 'stand'
     if (a.activity === 'hosting' && a.partner && this.partnerArrived(a)) return 'talk'
@@ -229,11 +265,11 @@ export class OfficeSim {
 
   private atDesk(a: SimAgent): boolean {
     const seat = this.building.desks[a.id]?.seat
-    return !!seat && Math.hypot(a.x - seat.x, a.z - seat.z) < 0.05
+    return !!seat && a.floor === seat.floor && a.path.length === 0 && Math.hypot(a.x - seat.x, a.z - seat.z) < 0.05
   }
 
   private spot(id: string | null): Spot | undefined {
-    return id ? this.building.spots.find((s) => s.id === id) : undefined
+    return id ? this.spots.get(id) : undefined
   }
 
   private takeBreak(a: SimAgent): boolean {
@@ -241,7 +277,11 @@ export class OfficeSim {
     const others = free.filter((s) => s.id !== a.spotId)
     const choices = others.length ? others : free
     if (!choices.length) return false
-    const spot = choices[Math.floor(this.random() * choices.length)]
+    // Mostly somewhere on the agent's own floor; now and then a trip to the café or the roof.
+    const home = this.building.desks[a.id]?.floor ?? a.floor
+    const nearby = choices.filter((s) => s.floor === home)
+    const pool = nearby.length && this.random() < HOME_BREAKS ? nearby : choices
+    const spot = pool[Math.floor(this.random() * pool.length)]
     this.release(a)
     this.taken.set(spot.id, a.id)
     a.spotId = spot.id
@@ -263,8 +303,12 @@ export class OfficeSim {
   }
 
   private walkTo(a: SimAgent, seat: Seat, sit: boolean, stay: number, speed: number) {
-    const path = this.grid.findPath(a, seat) ?? [{ x: seat.x, z: seat.z }]
-    a.path = path
+    // Already riding a lift: finish the ride, then go on from that floor.
+    const riding = a.inLift ? a.path.find((p) => p.floor !== a.floor) : undefined
+    const from = riding ?? a
+    const route = this.nav.route(from, seat) ?? [{ x: seat.x, z: seat.z, floor: seat.floor }]
+    a.path = riding ? [riding, ...route] : route
+    if (!riding) a.liftWait = 0
     a.goal = seat
     a.sitOnArrival = sit
     a.stayFor = stay
@@ -279,8 +323,12 @@ export class OfficeSim {
       if (a.goal) a.yaw = turn(a.yaw, a.goal.yaw, dt)
       return
     }
+    if (a.path[0].floor !== a.floor) {
+      this.ride(a, a.path[0], dt)
+      return
+    }
     let budget = a.speed * dt
-    while (budget > 0 && a.path.length) {
+    while (budget > 0 && a.path.length && a.path[0].floor === a.floor) {
       const next = a.path[0]
       const d = Math.hypot(next.x - a.x, next.z - a.z)
       if (d > 1e-4) a.yaw = turn(a.yaw, angleTo(a, next), dt)
@@ -297,13 +345,41 @@ export class OfficeSim {
         budget = 0
       }
     }
-    if (a.path.length === 0) {
-      a.until = this.now + a.stayFor
-      a.seated = a.sitOnArrival
-      a.pose = a.sitOnArrival ? 'sit' : 'stand'
-    } else {
-      a.pose = 'walk'
+    if (a.path.length === 0) this.arrive(a)
+    else a.pose = 'walk'
+  }
+
+  private arrive(a: SimAgent) {
+    a.until = this.now + a.stayFor
+    a.seated = a.sitOnArrival
+    a.pose = a.sitOnArrival ? 'sit' : 'stand'
+  }
+
+  /** At a lift door: wait a moment facing it, ride out of sight, step out on the other floor. */
+  private ride(a: SimAgent, stop: Waypoint, dt: number) {
+    if (!a.inLift) {
+      if (a.liftWait <= 0) a.liftWait = LIFT_WAIT
+      a.pose = 'stand'
+      a.yaw = turn(a.yaw, Math.PI, dt)
+      a.liftWait -= dt
+      if (a.liftWait > 0) return
+      a.liftWait = 0
+      a.inLift = true
     }
+    const target = levelY(stop.floor)
+    const step = LIFT_SPEED * dt
+    if (Math.abs(target - a.y) > step) {
+      a.y += Math.sign(target - a.y) * step
+      return
+    }
+    a.y = target
+    a.floor = stop.floor
+    a.inLift = false
+    a.x = stop.x
+    a.z = stop.z
+    a.yaw = 0
+    a.path.shift()
+    if (a.path.length === 0) this.arrive(a)
   }
 }
 

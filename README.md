@@ -1,6 +1,6 @@
 # AgentOffice
 
-Edificio de oficinas en 3D donde los agentes de Claude Code trabajan **en directo**: cada uno tiene su mesa en un departamento de empresa (Dirección, Programación, Sistemas, Finanzas, Marketing, Legal, Ventas, RR. HH.), se sienta a trabajar cuando está ocupado, levanta la mano cuando espera tu visto bueno, se toma un café o juega al ping-pong cuando está libre, y **cruza el edificio hasta la mesa de otro agente** cuando le pide algo (un subagente, una skill, un conector). Con ciclo de día y noche según la hora de Madrid.
+Torre de oficinas en 3D, de varias plantas, donde los agentes de Claude Code trabajan **en directo**: cada uno tiene su mesa en un departamento de empresa (Dirección, Programación, Sistemas, Finanzas, Marketing, Legal, Ventas, RR. HH.), se sienta a trabajar cuando está ocupado, levanta la mano cuando espera tu visto bueno, se toma un café o juega al ping-pong cuando está libre, y **cruza el edificio hasta la mesa de otro agente** cuando le pide algo (un subagente, una skill, un conector). Con ciclo de día y noche según la hora de Madrid.
 
 ```
 Claude Code ──hooks──▶ forward-event.mjs ──POST──▶ Spring Boot ──SSE──▶ React Three Fiber
@@ -93,7 +93,19 @@ Cada agente guarda **un estado por sesión** (ventana o terminal de Claude Code)
 
 ## El edificio y las conexiones entre agentes
 
-- **Plano**: salas de departamento a ambos lados de una plaza central (cafetería y ocio al fondo, descanso y ping-pong delante) con un pasillo transversal. Clic en un departamento o en un agente para entrar en su sala; `Esc` para volver.
+- **Torre por plantas**:
+  - **PB**: vestíbulo con recepción, cafetería y Ventas.
+  - **Plantas de oficinas**: 3 departamentos y una zona común cada una (ocio, descanso, sala de juntas, gimnasio).
+  - **Azotea**: terraza con tumbonas, huerto y pérgola.
+
+  Con más departamentos crece hacia arriba sola. Los agentes cambian de planta en **ascensor**.
+- **Navegación**:
+  - selector de plantas abajo (o `↑` `↓`): ves una planta desde arriba, con las de encima ocultas;
+  - clic en un departamento o en un agente para entrar en su sala;
+  - `← →` para recorrer los departamentos;
+  - `Esc` para volver a la torre.
+
+  Detalle en [ADR 007](docs/adr/007-torre-de-oficinas-por-plantas.md).
 - **Conexiones reales**: cuando Claude lanza un subagente o un agente usa una skill o un conector, el backend guarda quién lo pidió (`fromAgentId`). En 3D, un sobre vuela de una mesa a otra y el agente camina hasta la mesa del otro; en el panel aparece en «Conexiones recientes» y en el feed como `Ingeniero → Especialista Excel`.
 - **Libres**: tras unos segundos sin trabajo se levantan a descansar en un sitio libre y vuelven solos; si les llega trabajo, regresan a su mesa.
 - **Cada sala, con su estilo**: alfombra, papel pintado, muebles y hasta lo que llevan puesto sus agentes (corona en Dirección, cascos en Programación, casco de obra en Sistemas, visera en Finanzas, boina en Marketing, pajarita en Legal, auricular con micro en Ventas, flor en RR. HH.). Fuera, un jardín con farolas que se encienden de noche. Detalle en [ADR 006](docs/adr/006-estilo-acogedor-y-temas.md).

@@ -1,8 +1,9 @@
-import type { Building, Point, Rect } from './building'
+import type { Building, Place, Point, Rect } from './building'
 
-// Walkable grid over the floor plan and A* on it. Agents are points; walls and furniture are
-// inflated by a body radius so paths keep clear of them. Paths are then pulled straight wherever
-// the grid allows, so agents walk diagonally across a room instead of zig-zagging cell by cell.
+// Walkable grid over each floor and A* on it. Agents are points; walls and furniture are inflated
+// by a body radius so paths keep clear of them. Paths are then pulled straight wherever the grid
+// allows, so agents walk diagonally across a room instead of zig-zagging cell by cell. Between
+// floors they take a lift: walk to its door, ride, step out on the other floor.
 
 export const CELL = 0.25
 const BODY = 0.2
@@ -39,8 +40,9 @@ export class NavGrid {
     }
   }
 
-  static fromBuilding(building: Building): NavGrid {
-    return new NavGrid(building.bounds, [...building.walls, ...building.obstacles])
+  static forFloor(building: Building, level: number): NavGrid {
+    const floor = building.floors[level]
+    return new NavGrid(building.bounds, [...floor.walls, ...floor.obstacles])
   }
 
   cellOf(p: Point): number {
@@ -194,6 +196,43 @@ export class NavGrid {
     }
     out.push(cells[cells.length - 1])
     return out
+  }
+}
+
+/** A corner of a route. A waypoint on another floor than the previous one is a lift ride. */
+export type Waypoint = Place
+
+/** Routes through the whole building: one grid per floor, lifts in between. */
+export class BuildingNav {
+  readonly grids: NavGrid[]
+  private readonly building: Building
+
+  constructor(building: Building) {
+    this.building = building
+    this.grids = building.floors.map((f) => NavGrid.forFloor(building, f.level))
+  }
+
+  /**
+   * Route from a to b, ending exactly at b. Across floors: to the door of the handier lift, a ride
+   * (a waypoint at the same door on b's floor), then on to b. Null when b cannot be reached.
+   */
+  route(a: Place, b: Place): Waypoint[] | null {
+    const from = this.grids[a.floor]
+    const to = this.grids[b.floor]
+    if (!from || !to) return null
+    if (a.floor === b.floor) return from.findPath(a, b)?.map((p) => ({ ...p, floor: a.floor })) ?? null
+    const lift = this.building.elevators.reduce((best, e) => {
+      const cost = (l: typeof e) => Math.hypot(l.door.x - a.x, l.door.z - a.z) + Math.hypot(l.door.x - b.x, l.door.z - b.z)
+      return cost(e) < cost(best) ? e : best
+    })
+    const there = from.findPath(a, lift.door)
+    const onwards = to.findPath(lift.door, b)
+    if (!there || !onwards) return null
+    return [
+      ...there.map((p) => ({ ...p, floor: a.floor })),
+      { x: lift.door.x, z: lift.door.z, floor: b.floor },
+      ...onwards.map((p) => ({ ...p, floor: b.floor })),
+    ]
   }
 }
 

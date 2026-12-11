@@ -1,4 +1,4 @@
-import { type Building, layoutBuilding, layoutKey } from '../domain/building'
+import { type Building, layoutBuilding, layoutKey, roomOf } from '../domain/building'
 import type { Department } from '../types'
 
 // The floor plan only depends on which departments and agents exist, not on their status. Status
@@ -27,4 +27,15 @@ export function looksFor(departments: Department[]) {
     cachedLooks = departments.map((d) => ({ id: d.id, name: d.name, color: d.color }))
   }
   return cachedLooks
+}
+
+/**
+ * Highest floor drawn: the focused department's floor, or the floor picked on its own; the whole
+ * tower otherwise. Floors above it are hidden so the camera can look in from above.
+ */
+export function visibleTop(building: Building, focusId: string | null, floorView: number | null): number {
+  const room = focusId ? roomOf(building, focusId) : undefined
+  if (room) return room.floor
+  if (floorView !== null) return Math.min(floorView, building.floors.length - 1)
+  return building.floors.length - 1
 }

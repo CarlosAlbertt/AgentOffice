@@ -549,6 +549,34 @@ function pictures(g: G, rnd: () => number) {
       g.fillRect(14 + i * 60, 100, 50, 44)
     }
   })
+
+  // The company's sign: a little helmeted head and the name, lit at night on the roof.
+  inRect(g, DECOR.logo, (w, h) => {
+    g.fillStyle = '#1f3a4a'
+    roundRect(g, 0, 0, w, h, 26)
+    g.fill()
+    g.fillStyle = '#5ec4b6'
+    g.beginPath()
+    g.arc(62, h / 2, 40, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#1f3a4a'
+    roundRect(g, 34, h / 2 - 14, 56, 26, 12)
+    g.fill()
+    g.fillStyle = '#8fe3ff'
+    for (const x of [50, 74]) g.fillRect(x - 4, h / 2 - 7, 8, 12)
+    g.fillStyle = '#ffd166'
+    g.beginPath()
+    g.arc(62, h / 2 - 52, 7, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#fbf7ef'
+    g.textAlign = 'left'
+    g.textBaseline = 'middle'
+    g.font = 'bold 44px system-ui, sans-serif'
+    g.fillText('Agent', 116, h / 2 + 3)
+    const agent = g.measureText('Agent').width
+    g.fillStyle = '#5ec4b6'
+    g.fillText('Office', 116 + agent, h / 2 + 3)
+  })
 }
 
 /** The departments' decor atlas (see DECOR). */

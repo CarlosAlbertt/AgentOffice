@@ -1,12 +1,12 @@
 import { BufferAttribute, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, PlaneGeometry, Vector3 } from 'three'
-import { type Building, HALF_DEPTH } from '../../domain/building'
+import { type Building, FRONT_Z, HALF_WIDTH } from '../../domain/building'
 import { seeded } from '../../domain/simulation'
-import type { BuiltBuilding } from './buildBuilding'
-import type { Kit, Opts } from './kit'
+import type { Kit, LevelOut, Opts } from './kit'
 
-// The garden around the building: a lawn with soft patches, a flagstone path with lampposts and
-// benches, flower beds, a pond and a mix of trees. Everything outdoors is unlit ('surface') and
-// tinted with the time of day, so it costs one draw call and darkens to moonlight at night.
+// Around the tower: a paved plaza with planters, flags and lampposts in front of the entrance, a
+// street with parked cars, gardens with a pond and trees on both sides. Everything outdoors is
+// unlit ('surface') and tinted with the time of day, so it costs one draw call and darkens to
+// moonlight at night.
 
 const OUT: Opts = { mat: 'surface', shadow: false }
 const GRASS_DARK = new Color('#78ad57')
@@ -88,7 +88,7 @@ function tree(k: Kit, x: number, z: number, kind: TreeKind, rnd: () => number, s
   }
 }
 
-function lamppost(k: Kit, out: BuiltBuilding, x: number, z: number) {
+function lamppost(k: Kit, out: LevelOut, x: number, z: number) {
   const g = k.at(x, z)
   k.cyl(0.14, 0.18, 0.18, '#2f3b35', 0, 0.09, 0, { ...OUT, parent: g }, 10)
   k.cyl(0.045, 0.06, 2.3, '#2f3b35', 0, 1.25, 0, { ...OUT, parent: g }, 8)
@@ -124,73 +124,101 @@ function pond(k: Kit, x: number, z: number, rnd: () => number) {
   for (let i = 0; i < 6; i++) k.cyl(0.015, 0.02, 0.7 + rnd() * 0.4, '#6c8f4a', 1.7 + rnd() * 0.4, 0.4, -0.6 + rnd() * 0.5, { ...OUT, parent: g, rz: (rnd() - 0.5) * 0.3 }, 4)
 }
 
-/** Lawn, front garden, path and trees around the building. */
-export function outdoors(k: Kit, out: BuiltBuilding, b: Building) {
+/** A small rounded car parked along the street. */
+function car(k: Kit, x: number, z: number, color: string, ry = 0) {
+  const g = k.at(x, z, ry)
+  k.soft(1.9, 0.5, 0.95, 0.18, color, 0, 0.42, 0, { ...OUT, parent: g })
+  k.soft(1.05, 0.42, 0.85, 0.16, color, -0.1, 0.82, 0, { ...OUT, parent: g })
+  k.box(1.0, 0.3, 0.87, '#9fc3d6', -0.1, 0.84, 0, { ...OUT, parent: g, s: [0.98, 1, 1] })
+  for (const [wx, wz] of [[-0.62, 0.45], [0.62, 0.45], [-0.62, -0.45], [0.62, -0.45]]) {
+    k.cyl(0.19, 0.19, 0.14, '#2b2d31', wx, 0.19, wz, { ...OUT, parent: g, rx: Math.PI / 2 }, 12)
+  }
+  for (const s of [-1, 1]) k.box(0.04, 0.08, 0.18, s > 0 ? '#fff4c2' : '#e05a4f', s * 0.95, 0.48, 0.3, { ...OUT, parent: g })
+}
+
+function flag(k: Kit, x: number, z: number, color: string, stripe: string) {
+  k.cyl(0.04, 0.05, 6.5, '#d8dde1', x, 3.25, z, OUT, 8)
+  k.ball(0.07, '#c9a24a', x, 6.55, z, OUT, 8)
+  const g = k.at(x + 0.62, z, 0, 5.85)
+  k.box(1.2, 0.8, 0.02, color, 0, 0, 0, { ...OUT, parent: g, ry: 0.15 })
+  k.box(1.2, 0.18, 0.025, stripe, 0, -0.1, 0, { ...OUT, parent: g, ry: 0.15 })
+}
+
+/** Lawn, the entrance plaza, the street and the gardens around the tower. */
+export function outdoors(k: Kit, out: LevelOut, b: Building) {
   const rnd = seeded(2024)
-  const H = HALF_DEPTH
+  const W = HALF_WIDTH
+  const F = FRONT_Z
   const { x0, x1 } = b.bounds
   lawn(k)
 
-  // Flower bed along the front wall: tidy rows, one colour per stretch, a little hedge every so often.
-  const bedZ = H + 0.75
-  k.box(x1 - x0 + 0.4, 0.08, 0.8, '#8b6a4c', 0, 0.0, bedZ, OUT)
-  k.box(x1 - x0 + 0.5, 0.1, 0.08, '#cfc4b3', 0, 0.02, bedZ + 0.44, OUT)
+  // Plaza: pale paving with joints from the building to the street.
+  const plaza = { z0: F + 0.15, z1: F + 7.2 }
+  const pw = 2 * W + 8
+  k.box(pw, 0.04, plaza.z1 - plaza.z0, '#ddd5c8', 0, -0.01, (plaza.z0 + plaza.z1) / 2, OUT)
+  for (let x = -pw / 2; x <= pw / 2; x += 1.2) k.box(0.025, 0.045, plaza.z1 - plaza.z0, '#c9c0b2', x, -0.008, (plaza.z0 + plaza.z1) / 2, OUT)
+  for (let z = plaza.z0 + 1.2; z < plaza.z1; z += 1.2) k.box(pw, 0.045, 0.025, '#c9c0b2', 0, -0.008, z, OUT)
+
+  // Planters with flowers along the plaza, a gap in front of the entrance.
+  const bedZ = F + 4.3
   let stretch = 0
-  for (let x = x0 + 0.3; x < x1 - 0.2; x += 2.2, stretch++) {
-    if (stretch % 4 === 3) {
-      bush(k, x + 1.0, bedZ, rnd, 0.6)
+  for (let x = x0 - 3; x < x1 + 3; x += 3.2, stretch++) {
+    if (Math.abs(x + 1.6 - -10.2) < 2.6) continue
+    const cx = x + 1.6
+    k.box(2.8, 0.45, 0.9, '#cfc6b8', cx, 0.225, bedZ, OUT)
+    k.box(2.65, 0.04, 0.75, '#6b4f3a', cx, 0.45, bedZ, OUT)
+    const color = FLOWERS[1 + (stretch % (FLOWERS.length - 1))]
+    if (stretch % 3 === 2) {
+      bush(k, cx - 0.6, bedZ, rnd, 0.55)
+      bush(k, cx + 0.6, bedZ, rnd, 0.5)
       continue
     }
-    const color = FLOWERS[1 + (stretch % (FLOWERS.length - 1))]
-    for (let fx = x + 0.15; fx < Math.min(x + 2.1, x1 - 0.2); fx += 0.26) {
-      for (const row of [-0.2, 0.05, 0.28]) {
+    for (let fx = cx - 1.15; fx <= cx + 1.15; fx += 0.24) {
+      for (const row of [-0.2, 0.05, 0.25]) {
         const fz = bedZ + row + (rnd() - 0.5) * 0.06
-        dot(k, 0.075, '#5f9a4f', fx, 0.08, fz, { s: [1, 0.7, 1] })
-        dot(k, 0.055, rnd() < 0.12 ? '#ffffff' : color, fx + 0.01, 0.17, fz)
+        dot(k, 0.075, '#5f9a4f', fx, 0.5, fz, { s: [1, 0.7, 1] })
+        dot(k, 0.055, rnd() < 0.12 ? '#ffffff' : color, fx + 0.01, 0.58, fz)
       }
     }
   }
-
-  // Flagstone path with lampposts and benches.
-  const pathZ = H + 2.6
-  for (let x = x0 - 6; x < x1 + 6; x += 0.72) {
-    for (const row of [-0.33, 0.33]) {
-      if (rnd() < 0.08) continue
-      const shade = ['#ddd3c3', '#d2c7b5', '#e6ddcf'][Math.floor(rnd() * 3)]
-      k.add(new CylinderGeometry(0.3, 0.3, 0.03, 7), shade, x + (row > 0 ? 0.36 : 0) + (rnd() - 0.5) * 0.12, -0.012, pathZ + row + (rnd() - 0.5) * 0.1, {
-        ...OUT,
-        ry: rnd() * Math.PI,
-        s: [1, 1, 0.85],
-      })
-    }
+  for (let x = x0 + 1; x < x1; x += 8.5) {
+    lamppost(k, out, x, F + 6.4)
+    bench(k, x + 2.4, F + 6.6, Math.PI)
   }
-  for (let x = x0 + 2; x < x1 - 1; x += 9) {
-    lamppost(k, out, x, pathZ + 0.95)
-    bench(k, x + 2.2, pathZ + 1.25, Math.PI)
-    bush(k, x - 1.6, pathZ + 1.3, rnd, 0.7)
+  for (const [i, x] of [-15.4, -14.0, -12.6].entries()) flag(k, x, F + 2.6, ['#3f8f8b', '#f3ead9', '#c8765a'][i], ['#f3ead9', '#3f8f8b', '#f3ead9'][i])
+  // Bike rack by the entrance.
+  for (let i = 0; i < 4; i++) {
+    const g = k.at(-6.2 + i * 0.55, F + 2.4)
+    k.add(new CylinderGeometry(0.3, 0.3, 0.05, 12, 1, true, -Math.PI / 2, Math.PI), '#8d9299', 0, 0.3, 0, { ...OUT, parent: g, rz: Math.PI / 2, ry: Math.PI / 2 })
   }
 
-  // The garden in front: a pond, trees, bushes and flowers, kept clear of the path.
-  const pondX = x0 + 7
-  const pondZ = H + 6.6
-  pond(k, pondX, pondZ, rnd)
+  // Street: kerb, asphalt with a dashed line, a zebra crossing to the entrance, parked cars.
+  const road = { z0: F + 7.6, z1: F + 13.2 }
+  const rz = (road.z0 + road.z1) / 2
+  k.box(200, 0.12, 0.25, '#bdb5a8', 0, 0.0, road.z0 - 0.12, OUT)
+  k.box(200, 0.02, road.z1 - road.z0, '#5b5f66', 0, -0.015, rz, OUT)
+  for (let x = -60; x < 60; x += 3) k.box(1.5, 0.025, 0.12, '#f2efe6', x, -0.004, rz, OUT)
+  for (let i = 0; i < 7; i++) k.box(0.45, 0.025, road.z1 - road.z0 - 0.6, '#f2efe6', -11.7 + i * 0.5, -0.003, rz, OUT)
+  k.box(200, 0.12, 0.25, '#bdb5a8', 0, 0.0, road.z1 + 0.12, OUT)
+  k.box(200, 0.03, 2.4, '#d3cbbd', 0, -0.012, road.z1 + 1.45, OUT)
+  const cars: [number, string][] = [[-26, '#e9a23b'], [-4, '#5cc8ff'], [7.5, '#f28cb3'], [19, '#9db59a'], [31, '#f3ead9']]
+  for (const [x, color] of cars) car(k, x, road.z0 + 1.0, color)
+  car(k, -16, road.z1 - 1.1, '#c8765a', Math.PI)
+
+  // Gardens on both sides of the tower: a pond on the left, trees and flowers all around.
+  pond(k, x0 - 7.5, -0.5, rnd)
   const kinds: TreeKind[] = ['round', 'pine', 'fruit', 'round', 'blossom', 'pine']
   let i = 0
-  for (let x = x0 - 5; x <= x1 + 5; x += 3.6 + rnd() * 2.2) {
-    const z = H + 5.2 + rnd() * 5
-    if (Math.abs(x - pondX) < 3.4 && z < pondZ + 2.6) continue
-    tree(k, x, z, kinds[i++ % kinds.length], rnd, 0.8 + rnd() * 0.35)
-    if (rnd() < 0.7) bush(k, x + 1.6, z - 1.1, rnd, 0.8)
-  }
-  for (let n = 0; n < 40; n++) {
-    const x = x0 - 6 + rnd() * (x1 - x0 + 12)
-    const z = H + 4.4 + rnd() * 9
-    if (Math.abs(x - pondX) < 2.8 && Math.abs(z - pondZ) < 1.9) continue
-    flowerClump(k, x, z, rnd, 9)
-  }
-  // Along the sides of the building.
   for (const side of [-1, 1]) {
-    const x = side === -1 ? x0 - 2.2 : x1 + 2.2
-    for (let z = -H + 1; z < H; z += 3.4) tree(k, x + side * rnd() * 1.5, z, kinds[i++ % kinds.length], rnd, 0.75 + rnd() * 0.3)
+    const edge = side < 0 ? x0 - 2.6 : x1 + 2.6
+    for (let z = -6; z < F + 6; z += 3.6) {
+      if (side < 0 && Math.abs(z - -0.5) < 2.6) continue
+      tree(k, edge + side * rnd() * 1.6, z, kinds[i++ % kinds.length], rnd, 0.8 + rnd() * 0.35)
+    }
+    for (let z = -5; z < F + 5; z += 4.2) tree(k, edge + side * (6 + rnd() * 4), z, kinds[i++ % kinds.length], rnd, 0.85 + rnd() * 0.3)
+    for (let n = 0; n < 14; n++) flowerClump(k, edge + side * (1 + rnd() * 9), -6 + rnd() * 14, rnd, 8)
+    for (let n = 0; n < 4; n++) bush(k, edge + side * (0.8 + rnd() * 2), -5 + n * 3, rnd, 0.8)
   }
+  // Behind the street: a row of trees along the far pavement.
+  for (let x = x0 - 12; x < x1 + 12; x += 5.5 + rnd() * 2) tree(k, x, road.z1 + 3.6 + rnd() * 1.2, kinds[i++ % kinds.length], rnd, 0.9 + rnd() * 0.3)
 }

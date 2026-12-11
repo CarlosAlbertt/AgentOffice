@@ -1,7 +1,8 @@
 import { ConeGeometry, type Group, type Object3D, TorusGeometry } from 'three'
-import { type DecorSlot, HALF_DEPTH, type Rect as FloorRect, type RoomLayout, WALL_THICKNESS } from '../../domain/building'
+import { BACK_Z, CEILING, type DecorSlot, type Rect as FloorRect, type RoomLayout, WALL_THICKNESS } from '../../domain/building'
 import { DECOR, type Rect } from './atlas'
 import { BOOK_COLORS, C, type Kit, mug, smallPlant, tallPlant } from './kit'
+import { HEAD, SILL, WINDOW_HALF } from './structure'
 import type { Theme, ThemeId } from './themes'
 
 // Each department's room, furnished in its own style. The plan (domain/building) reserves a few
@@ -9,9 +10,6 @@ import type { Theme, ThemeId } from './themes'
 // may be tall (they stand against a wall away from the camera); "front" pieces stay low so they
 // never hide the desks.
 
-const SILL = 0.9
-const LINTEL = 2.4
-const WALL_TOP = 3
 const FACE = WALL_THICKNESS / 2
 const quiet = { shadow: false }
 
@@ -57,23 +55,15 @@ export function dressRoom(k: Kit, room: RoomLayout, theme: Theme) {
   const cz = (z0 + z1) / 2
   k.print(x1 - x0 - 0.75, z1 - z0 - 0.75, theme.rug, cx, 0.006, cz, { rx: -Math.PI / 2, mat: 'decor' })
 
-  const H = HALF_DEPTH
-  const height = room.row === 'back' ? 0.78 : 0.74
+  const height = 0.78
   wainscot(k, theme, 'z', z0 + FACE, z1 - FACE, x0 + FACE, 1, height)
   wainscot(k, theme, 'z', z0 + FACE, z1 - FACE, x1 - FACE, -1, height)
-  if (room.row === 'back') {
-    // Back wall: panels below the sill, wallpaper on the piers and above the window.
-    const wall = -H + FACE
-    wainscot(k, theme, 'x', x0 + FACE, x1 - FACE, wall, 1, SILL - 0.06)
-    wallpaper(k, theme.wallpaper, x0 + FACE, cx - 1.3, SILL, LINTEL, wall + 0.008)
-    wallpaper(k, theme.wallpaper, cx + 1.3, x1 - FACE, SILL, LINTEL, wall + 0.008)
-    wallpaper(k, theme.wallpaper, x0 + FACE, x1 - FACE, LINTEL, WALL_TOP - 0.02, wall + 0.008)
-  } else {
-    // Front rooms: the corridor wall faces the camera; panels either side of the door.
-    const wall = z0 + FACE
-    wainscot(k, theme, 'x', x0 + FACE, room.door.x - 0.65, wall, 1, height)
-    wainscot(k, theme, 'x', room.door.x + 0.65, x1 - FACE, wall, 1, height)
-  }
+  // Back wall: panels below the sill, wallpaper on the piers and above the window.
+  const wall = BACK_Z
+  wainscot(k, theme, 'x', x0 + FACE, x1 - FACE, wall, 1, SILL - 0.06)
+  wallpaper(k, theme.wallpaper, x0 + FACE, cx - WINDOW_HALF, SILL, HEAD, wall + 0.008)
+  wallpaper(k, theme.wallpaper, cx + WINDOW_HALF, x1 - FACE, SILL, HEAD, wall + 0.008)
+  wallpaper(k, theme.wallpaper, x0 + FACE, x1 - FACE, HEAD, CEILING - 0.02, wall + 0.008)
 }
 
 // ---------- reusable pieces ----------
@@ -159,7 +149,7 @@ function flowersPot(k: Kit, g: Object3D, x: number, color: string) {
 }
 
 function hangArt(k: Kit, picture: Rect, w: number, h: number, x: number, y: number, frameColor: string) {
-  const z = -HALF_DEPTH + FACE
+  const z = BACK_Z
   k.box(w + 0.08, h + 0.08, 0.03, frameColor, x, y, z + 0.015, quiet)
   k.print(w, h, picture, x, y, z + 0.032, { mat: 'decor' })
 }
@@ -205,7 +195,7 @@ const FURNISH: Record<ThemeId, Furnish> = {
       const f = slot(k, r)
       if (f) urnTopiary(k, f.g, 0)
     }
-    if (room.row === 'back') hangArt(k, DECOR.painting, 1.1, 0.82, (room.bounds.x0 + room.bounds.x1) / 2 + 2.25, 1.72, '#c9a24a')
+    hangArt(k, DECOR.painting, 1.1, 0.82, (room.bounds.x0 + room.bounds.x1) / 2 + 2.95, 1.72, '#c9a24a')
   },
 
   // Programación: whiteboard, cube shelf with a console and figurines, coffee machine and a duck.
@@ -252,7 +242,7 @@ const FURNISH: Record<ThemeId, Furnish> = {
       cactus(k, fr.g, 0.12, 0.05, 0.2)
       smallPlant(k, 0.45, 0, -0.05, 0.8, 'succulent', fr.g)
     }
-    if (room.row === 'back') hangArt(k, DECOR.kanban, 1.05, 0.7, (room.bounds.x0 + room.bounds.x1) / 2 + 2.25, 1.75, '#9aa3ad')
+    hangArt(k, DECOR.kanban, 1.05, 0.7, (room.bounds.x0 + room.bounds.x1) / 2 + 2.95, 1.75, '#9aa3ad')
   },
 
   // Sistemas: server racks with blinking lights, a monitoring screen, a toolbox and a traffic cone.
@@ -348,7 +338,7 @@ const FURNISH: Record<ThemeId, Furnish> = {
     if (fr) {
       smallPlant(k, 0, 0, 0, 1.1, 'bush', fr.g)
     }
-    if (room.row === 'back') hangArt(k, DECOR.chart, 0.85, 0.85, (room.bounds.x0 + room.bounds.x1) / 2 + 2.25, 1.85, '#3f6e4e')
+    hangArt(k, DECOR.chart, 0.85, 0.85, (room.bounds.x0 + room.bounds.x1) / 2 + 2.95, 1.85, '#3f6e4e')
   },
 
   // Marketing: a cork mood board, an easel with a painting, paint pots, poufs.
@@ -430,7 +420,7 @@ const FURNISH: Record<ThemeId, Furnish> = {
       }
       k.box(0.42, 0.25, 0.32, '#c9a26b', 0.35, 0.125, 0, { parent: fr.g, ry: -0.1 })
     }
-    if (room.row === 'back') hangArt(k, DECOR.diploma, 0.5, 0.62, (room.bounds.x0 + room.bounds.x1) / 2 + 2.25, 1.85, '#2b1d16')
+    hangArt(k, DECOR.diploma, 0.5, 0.62, (room.bounds.x0 + room.bounds.x1) / 2 + 2.95, 1.85, '#2b1d16')
   },
 
   // Ventas y clientes: a shop counter under a striped awning, a product shelf, parcels, a chalk sign.

@@ -154,11 +154,31 @@ blockquote { margin: 0 0 6px; font-style: italic; color: color-mix(in srgb, var(
 .links { list-style: none; margin: 0 0 6px; padding: 0; font-size: 0.85rem; }
 .links li { padding: 3px 0; overflow-wrap: anywhere; }
 
+/* ---------- floor picker: a pill bar at the bottom centre ---------- */
+.floors {
+  position: absolute; z-index: 35; left: 50%; bottom: 12px; transform: translateX(-50%);
+  display: flex; gap: 4px; padding: 5px; border-radius: 999px; max-width: calc(100vw - 600px);
+  overflow-x: auto; background: var(--panel); border: 1px solid var(--panel-border);
+}
+.floor-btn {
+  flex: none; min-width: 44px; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  background: none; border: 1px solid transparent; font-size: 0.85rem; font-weight: 600; color: var(--muted);
+}
+.floor-btn:hover { color: var(--text); background: rgb(255 255 255 / 7%); }
+.floor-btn[aria-pressed='true'] { color: #fff; background: #8b5cf6; }
+.floor-tag {
+  display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 6px; font-size: 0.72rem;
+  font-weight: 700; color: var(--text); background: rgb(255 255 255 / 10%);
+}
+
 /* ---------- small screens: panels become a bottom sheet ---------- */
 @media (max-width: 900px) {
   .counters { display: none; }
   .side { top: auto; bottom: 12px; width: auto; left: 12px; right: 12px; max-height: 42vh; }
   .side--left { display: none; }
+  /* The floor bar stays at the bottom; the sheet sits on top of it. */
+  .side { bottom: 62px; max-height: calc(42vh - 50px); }
+  .floors { max-width: calc(100vw - 24px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -168,7 +188,7 @@ blockquote { margin: 0 0 6px; font-style: italic; color: color-mix(in srgb, var(
 
 .feed { max-height: 62%; }
 
-.perf { position: absolute; z-index: 50; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; font: 12px ui-monospace, monospace; background: rgb(0 0 0 / 70%); }
+.perf { position: absolute; z-index: 50; left: 50%; bottom: 58px; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; font: 12px ui-monospace, monospace; background: rgb(0 0 0 / 70%); }
 
 .quality { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
 .quality select {

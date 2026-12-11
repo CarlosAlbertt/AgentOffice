@@ -1,5 +1,5 @@
 import { CanvasTexture, LinearFilter, RepeatWrapping, SRGBColorSpace } from 'three'
-import { ATLAS, ATLAS_SIZE, DEPARTMENT_SIGNS, type Rect, departmentSignRect } from './atlas'
+import { ATLAS, ATLAS_SIZE, DEPARTMENT_SIGNS, FLOOR_SIGNS, type Rect, departmentSignRect, floorSignRect } from './atlas'
 
 // Every texture of the office is drawn here at start-up: no image downloads, works offline.
 // A seeded random keeps the office identical on every visit.
@@ -127,7 +127,13 @@ function departmentSign(g: CanvasRenderingContext2D, r: Rect, name: string, colo
   })
 }
 
-export function atlasTexture(departments: { name: string; color: string }[] = []) {
+/** One line of the lobby directory: a floor and who is there. */
+export interface DirectoryLine {
+  label: string
+  names: string[]
+}
+
+export function atlasTexture(departments: { name: string; color: string }[] = [], directory: DirectoryLine[] = [], floorLabels: string[] = []) {
   const { c, g } = canvas(ATLAS_SIZE, ATLAS_SIZE)
   const rnd = seeded(42)
 
@@ -339,29 +345,90 @@ export function atlasTexture(departments: { name: string; color: string }[] = []
   sign(g, ATLAS.signDescanso, 'Descanso')
   sign(g, ATLAS.signOcio, 'Ocio')
   sign(g, ATLAS.signCafe, 'Cafetería')
-  sign(g, ATLAS.signPingPong, 'Ping-pong')
+  sign(g, ATLAS.signGym, 'Gimnasio')
+  sign(g, ATLAS.signLobby, 'Recepción')
+  sign(g, ATLAS.signBoardroom, 'Sala de juntas')
+  sign(g, ATLAS.signMeeting, 'Reuniones')
+  sign(g, ATLAS.signTerrace, 'Terraza')
+
+  // Lift panels: the floor's name on slate.
+  floorLabels.slice(0, FLOOR_SIGNS).forEach((label, i) => {
+    if (!label) return
+    inRect(g, floorSignRect(i), (w, h) => {
+      g.fillStyle = '#2f3a40'
+      g.fillRect(0, 0, w, h)
+      g.strokeStyle = '#c9a24a'
+      g.lineWidth = 4
+      g.strokeRect(8, 8, w - 16, h - 16)
+      g.fillStyle = '#f6efe2'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.font = `bold ${label.length > 3 ? 26 : 56}px system-ui, sans-serif`
+      g.fillText(label, w / 2, h / 2 + 2)
+    })
+  })
+
+  // Lobby directory: every floor, top first, and who works there.
+  inRect(g, ATLAS.directory, (w, h) => {
+    g.fillStyle = '#26313a'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#c9a24a'
+    g.fillRect(0, 0, w, 6)
+    g.fillStyle = '#f6efe2'
+    g.textAlign = 'left'
+    g.textBaseline = 'alphabetic'
+    g.font = `bold 26px ${SERIF}`
+    g.fillText('Directorio', 16, 40)
+    const lines = [...directory].reverse()
+    const step = Math.min(64, (h - 64) / Math.max(1, lines.length))
+    lines.forEach((line, i) => {
+      const y = 64 + i * step
+      g.fillStyle = '#c9a24a'
+      g.font = 'bold 17px system-ui, sans-serif'
+      g.fillText(line.label, 16, y + 14)
+      g.fillStyle = '#dfe6ea'
+      g.font = '14px system-ui, sans-serif'
+      const text = line.names.join(' · ')
+      let cut = text
+      while (g.measureText(cut).width > w - 88 && cut.length > 4) cut = cut.slice(0, -2)
+      g.fillText(cut === text ? cut : `${cut.trimEnd()}…`, 78, y + 14)
+      g.fillStyle = 'rgb(255 255 255 / 0.12)'
+      g.fillRect(16, y + step - 12, w - 32, 1)
+    })
+  })
   departments.slice(0, DEPARTMENT_SIGNS).forEach((d, i) => departmentSign(g, departmentSignRect(i), d.name, d.color))
 
-  // Round rug under the mascots: soft concentric bands
-  inRect(g, ATLAS.rugCenter, (w) => {
-    const r = w / 2
-    const bands = ['#e8dcc6', '#c98a6b', '#efe4d0', '#9bb39a', '#efe4d0', '#d9b26a', '#efe4d0', '#c98a6b', '#e8dcc6']
-    bands.forEach((color, i) => {
-      g.beginPath()
-      g.arc(r, r, r * (1 - i * 0.1), 0, Math.PI * 2)
-      g.fillStyle = color
-      g.fill()
-    })
-    g.strokeStyle = 'rgb(120 80 60 / 0.35)'
-    g.lineWidth = 3
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2
-      g.beginPath()
-      g.moveTo(r + Math.cos(a) * r * 0.52, r + Math.sin(a) * r * 0.52)
-      g.lineTo(r + Math.cos(a) * r * 0.58, r + Math.sin(a) * r * 0.58)
-      g.stroke()
+  // Polished stone tiles for the corridors and the lobby: 4 × 4 slabs with faint veins.
+  inRect(g, ATLAS.stone, (w) => {
+    const n = 4
+    const s = w / n
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const l = 88 + rnd() * 4
+        g.fillStyle = `hsl(36 18% ${l}%)`
+        g.fillRect(i * s, j * s, s, s)
+        g.strokeStyle = `hsl(30 10% ${l - 14}% / 0.35)`
+        g.lineWidth = 1.5
+        for (let v = 0; v < 2; v++) {
+          g.beginPath()
+          let x = i * s + rnd() * s
+          let y = j * s
+          g.moveTo(x, y)
+          while (y < (j + 1) * s) {
+            x += (rnd() - 0.5) * 40
+            y += 20 + rnd() * 30
+            g.lineTo(x, Math.min(y, (j + 1) * s))
+          }
+          g.stroke()
+        }
+      }
     }
-    speckle(g, w, w, rnd, 0.05)
+    g.fillStyle = 'hsl(30 12% 70%)'
+    for (let i = 0; i <= n; i++) {
+      g.fillRect(i * s - 2, 0, 4, w)
+      g.fillRect(0, i * s - 2, w, 4)
+    }
+    speckle(g, w, w, rnd, 0.03)
   })
 
   // Lounge rug: berber diamonds

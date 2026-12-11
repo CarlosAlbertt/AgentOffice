@@ -9,7 +9,7 @@ import { CameraRig } from './CameraRig'
 import { currentSettings, useQuality } from './quality'
 import { PerfProbe } from './PerfProbe'
 import { perfEnabled } from './perfFlag'
-import { buildingFor, looksFor } from './useBuilding'
+import { buildingFor, looksFor, visibleTop } from './useBuilding'
 import { OfficeWorld } from './world/OfficeWorld'
 import { useReducedMotion } from './useReducedMotion'
 
@@ -43,12 +43,15 @@ function GpuReport() {
 /** The building and everyone in it. The plan changes only when departments or agents do. */
 function Company({ shadows, lampLights, reducedMotion }: { shadows: boolean; lampLights: boolean; reducedMotion: boolean }) {
   const departments = useOffice((s) => s.departments)
+  const focusId = useOffice((s) => s.focusId)
+  const floorView = useOffice((s) => s.floorView)
   const building = buildingFor(departments)
   const looks = looksFor(departments)
+  const top = visibleTop(building, focusId, floorView)
   return (
     <>
-      <OfficeWorld building={building} departments={looks} shadows={shadows} lampLights={lampLights} reducedMotion={reducedMotion} />
-      <AgentCrowd building={building} shadows={shadows} reducedMotion={reducedMotion} />
+      <OfficeWorld building={building} departments={looks} visibleTop={top} shadows={shadows} lampLights={lampLights} reducedMotion={reducedMotion} />
+      <AgentCrowd building={building} visibleTop={top} solo={focusId !== null || floorView !== null} shadows={shadows} reducedMotion={reducedMotion} />
     </>
   )
 }
@@ -69,7 +72,7 @@ export function Office() {
       dpr={quality.dpr}
       // Ask laptops with two GPUs for the dedicated one.
       gl={{ powerPreference: 'high-performance', antialias: quality.antialias, toneMapping: NeutralToneMapping }}
-      camera={{ fov: 40, near: 0.1, far: 260, position: [0, 25, 26] }}
+      camera={{ fov: 40, near: 0.1, far: 400, position: [0, 22, 60] }}
       onPointerMissed={() => focus(null)}
       aria-label="Edificio de oficinas en 3D con los agentes de cada departamento"
     >
@@ -78,8 +81,8 @@ export function Office() {
       <GpuReport />
       <StudioEnvironment />
       <Company shadows={quality.shadows} lampLights={quality.lampLights} reducedMotion={reducedMotion} />
-      {/* Stay above and in front: from behind the back wall the dollhouse cut-away shows. */}
-      <OrbitControls makeDefault enableDamping maxPolarAngle={1.32} minAzimuthAngle={-1.0} maxAzimuthAngle={1.0} minDistance={2} maxDistance={70} />
+      {/* Stay in front: from behind, the cut-away tower shows its back walls. */}
+      <OrbitControls makeDefault enableDamping maxPolarAngle={1.48} minAzimuthAngle={-1.0} maxAzimuthAngle={1.0} minDistance={2} maxDistance={130} />
       <CameraRig />
       {perfEnabled() && <PerfProbe />}
     </Canvas>

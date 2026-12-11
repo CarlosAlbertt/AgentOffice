@@ -3,12 +3,15 @@ import { fetchActivity, fetchDepartments } from './api/client'
 import { openStream } from './api/stream'
 import { demoCatalog, startDemo } from './demo/demoFeed'
 import { Office } from './scene/Office'
+import { buildingFor } from './scene/useBuilding'
 import { perfEnabled } from './scene/perfFlag'
 import { isSoftwareRenderer, useQuality } from './scene/quality'
 import { useOffice } from './store/officeStore'
 import { ActivityFeed } from './ui/ActivityFeed'
 import { DepartmentDetail } from './ui/DepartmentDetail'
 import { DepartmentList } from './ui/DepartmentList'
+import { FloorPicker } from './ui/FloorPicker'
+import { currentFloor, stepFloor } from './ui/floors'
 import { TopBar } from './ui/TopBar'
 
 const startsInDemo = () => new URLSearchParams(window.location.search).has('demo')
@@ -67,8 +70,13 @@ function useKeyboardFocus() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
-      const { departments, focusId, focus } = useOffice.getState()
+      const { departments, focusId, focus, showFloor } = useOffice.getState()
       if (e.key === 'Escape') return focus(null)
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        const floors = buildingFor(departments).floors.length
+        return showFloor(stepFloor(currentFloor(), floors, e.key === 'ArrowUp' ? 1 : -1))
+      }
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
       if (departments.length === 0) return
       const n = departments.length
@@ -123,6 +131,7 @@ export default function App() {
           </p>
         </div>
       )}
+      <FloorPicker />
       <aside className="side side--left">
         <DepartmentList />
       </aside>

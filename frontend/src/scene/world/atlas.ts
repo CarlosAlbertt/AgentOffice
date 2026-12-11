@@ -25,14 +25,27 @@ export const ATLAS = {
   signDescanso: { x: 0, y: 1024, w: 512, h: 128 },
   signOcio: { x: 0, y: 1152, w: 512, h: 128 },
   signCafe: { x: 0, y: 1280, w: 512, h: 128 },
-  signPingPong: { x: 0, y: 1408, w: 512, h: 128 },
+  signGym: { x: 0, y: 1408, w: 512, h: 128 },
+  signLobby: { x: 0, y: 1920, w: 512, h: 128 },
+  signBoardroom: { x: 512, y: 1920, w: 512, h: 128 },
+  signMeeting: { x: 1024, y: 1920, w: 512, h: 128 },
+  signTerrace: { x: 1536, y: 1920, w: 512, h: 128 },
+  directory: { x: 512, y: 640, w: 256, h: 384 },
   rugPlay: { x: 512, y: 1024, w: 512, h: 512 },
-  rugCenter: { x: 1024, y: 0, w: 1024, h: 1024 },
+  stone: { x: 1024, y: 0, w: 1024, h: 1024 },
   rugLounge: { x: 1024, y: 1024, w: 1024, h: 512 },
 } satisfies Record<string, Rect>
 
-/** Free rows at the bottom of the atlas hold the department name signs, 16 at most. */
-export const DEPARTMENT_SIGNS = 16
+/** Rows near the bottom of the atlas hold the department name signs, 12 at most. */
+export const DEPARTMENT_SIGNS = 12
+
+/** Square floor labels for the lift panels (PB, P1...), eight at most; the roof's is the last. */
+export const FLOOR_SIGNS = 8
+
+export function floorSignRect(index: number): Rect {
+  const i = Math.min(index, FLOOR_SIGNS - 1)
+  return { x: 768 + (i % 2) * 128, y: 480 + Math.floor(i / 2) * 128, w: 128, h: 128 }
+}
 
 export function departmentSignRect(index: number): Rect {
   return { x: (index % 4) * 512, y: 1536 + Math.floor(index / 4) * 128, w: 512, h: 128 }
@@ -84,4 +97,5 @@ export const DECOR = {
   chalkSign: { x: 1536, y: 1664, w: 256, h: 320 },
   codeScreen: { x: 1792, y: 1664, w: 256, h: 160 },
   dashboard: { x: 1792, y: 1824, w: 256, h: 160 },
+  logo: { x: 640, y: 1920, w: 384, h: 128 },
 } satisfies Record<string, Rect>

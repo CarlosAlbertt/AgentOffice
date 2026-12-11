@@ -13,8 +13,8 @@ import {
   Sphere,
   Vector3,
 } from 'three'
-import type { Building, SpotKind } from '../../domain/building'
-import { NavGrid } from '../../domain/nav'
+import { type Building, FLOOR_HEIGHT, type SpotKind } from '../../domain/building'
+import { BuildingNav } from '../../domain/nav'
 import { type AgentInput, OfficeSim, hash } from '../../domain/simulation'
 import type { Activity, AgentStatus, Department } from '../../types'
 import { type Accessory, themeFor } from '../world/themes'
@@ -38,7 +38,9 @@ const MARKER: Record<AgentStatus, string> = {
   ERROR: '#ef4444',
   OFFLINE: '#6b7280',
 }
-const SEAT_HEIGHT: Partial<Record<SpotKind, number>> = { sofa: 0.52, armchair: 0.44, bistro: 0.4, beanbag: 0.33, bench: 0.44 }
+const SEAT_HEIGHT: Partial<Record<SpotKind, number>> = { sofa: 0.52, armchair: 0.44, bistro: 0.42, beanbag: 0.33, bench: 0.44, meeting: 0.4, deckchair: 0.33 }
+/** Standing on something: a treadmill's belt. */
+const STAND_ON: Partial<Record<SpotKind, number>> = { treadmill: 0.16 }
 const DESK_SEAT = 0.38
 const BUSY: AgentStatus[] = ['WORKING', 'WAITING', 'ERROR']
 /** Only interactions this recent are acted out: history loaded at start-up is not replayed. */
@@ -81,6 +83,11 @@ export class Crowd {
   private readonly listeners = new Set<() => void>()
   private visits: Visit[] = []
   private visitsKey = ''
+  /** Agents without a label: out of sight (in a lift, above the floor shown) or below a floor shown on its own. */
+  private hidden = new Set<string>()
+  private hiddenKey = ''
+  private top = Number.POSITIVE_INFINITY
+  private solo = false
   private lastActivity = 0
   private time = 0
   private readonly dummy = new Object3D()
@@ -89,7 +96,7 @@ export class Crowd {
 
   constructor(building: Building, random: () => number = Math.random) {
     this.building = building
-    this.sim = new OfficeSim(building, NavGrid.fromBuilding(building), random)
+    this.sim = new OfficeSim(building, new BuildingNav(building), random)
     this.ids = Object.keys(building.desks)
     this.spotKinds = new Map(building.spots.map((s) => [s.id, s.kind]))
     const n = Math.max(1, this.ids.length)
@@ -115,7 +122,8 @@ export class Crowd {
     }
     // The whole building as bounds: instances move every frame, so per-frame bounds are not worth it.
     const b = building.bounds
-    const bounds = new Sphere(new Vector3((b.x0 + b.x1) / 2, 1, (b.z0 + b.z1) / 2), Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2 + 2)
+    const height = building.floors.length * FLOOR_HEIGHT
+    const bounds = new Sphere(new Vector3((b.x0 + b.x1) / 2, height / 2, (b.z0 + b.z1) / 2), Math.hypot(b.x1 - b.x0, b.z1 - b.z0, height) / 2 + 2)
     const parts = {} as Record<Part, InstancedMesh>
     for (const part of PARTS) {
       const mesh = new InstancedMesh(geometries[part], material[part], n)
@@ -209,6 +217,18 @@ export class Crowd {
   /** Who is walking over to whom right now; stable identity until it changes. */
   getVisits = (): Visit[] => this.visits
 
+  /** Agents out of sight right now; stable identity until it changes. */
+  getHidden = (): ReadonlySet<string> => this.hidden
+
+  /**
+   * Floors above this one are hidden, and so is everyone on them. With `solo` that floor is looked
+   * at on its own: the people on the floors under it keep walking but lose their labels.
+   */
+  setVisibleTop(top: number, solo = false) {
+    this.top = top
+    this.solo = solo
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -232,17 +252,22 @@ export class Crowd {
     this.time += dt
     this.sim.step(dt)
 
+    let hiddenKey = ''
     this.ids.forEach((id, i) => {
       const a = this.sim.agents.get(id)
       if (!a) {
         this.hide(i)
         return
       }
-      const kind = a.spotId ? this.spotKinds.get(a.spotId) : undefined
-      const seatHeight = a.activity === 'break' && kind ? (SEAT_HEIGHT[kind] ?? DESK_SEAT) : DESK_SEAT
+      const away = a.inLift || a.floor > this.top
+      if (away) this.hide(i)
+      if (away || (this.solo && a.floor < this.top)) hiddenKey += `${id};`
+      const kind = a.spotId && a.activity === 'break' && a.path.length === 0 ? this.spotKinds.get(a.spotId) : undefined
+      const seatHeight = kind ? (SEAT_HEIGHT[kind] ?? DESK_SEAT) : DESK_SEAT
       const busy = BUSY.includes(a.status)
       const blink = poseRig(this.rig, {
         x: a.x,
+        y: a.y + (kind ? (STAND_ON[kind] ?? 0) : 0),
         z: a.z,
         yaw: a.yaw,
         pose: a.pose,
@@ -254,6 +279,12 @@ export class Crowd {
         busy,
         still: reducedMotion,
       })
+      const anchor = this.anchors.get(id)
+      if (anchor) {
+        this.head.setFromMatrixPosition(this.rig.nodes.helmet.matrixWorld)
+        anchor.position.set(this.head.x, this.head.y + 0.62, this.head.z)
+      }
+      if (away) return
       for (const part of PARTS) this.parts[part].setMatrixAt(i, this.rig.nodes[part].matrixWorld)
       const worn = this.wearing[i]
       if (worn) worn.mesh.setMatrixAt(worn.slot, (worn.joint === 'head' ? this.rig.head : this.rig.spine).matrixWorld)
@@ -269,13 +300,12 @@ export class Crowd {
       this.parts.eyeR.setColorAt(i, this.color)
       this.parts.tip.setColorAt(i, this.color)
       this.parts.marker.setColorAt(i, this.color.set(MARKER[a.status]))
-
-      const anchor = this.anchors.get(id)
-      if (anchor) {
-        this.head.setFromMatrixPosition(this.rig.nodes.helmet.matrixWorld)
-        anchor.position.set(this.head.x, this.head.y + 0.62, this.head.z)
-      }
     })
+    if (hiddenKey !== this.hiddenKey) {
+      this.hiddenKey = hiddenKey
+      this.hidden = new Set(hiddenKey.split(';').filter(Boolean))
+      for (const listener of this.listeners) listener()
+    }
     for (const mesh of this.meshes) {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
@@ -296,8 +326,8 @@ export class Crowd {
     if (!from || !desk) return
     if (this.packets.length >= PACKETS) this.packets.shift()
     this.packets.push({
-      from: new Vector3(from.x, 1.3, from.z),
-      to: new Vector3(desk.x, 1.3, desk.z),
+      from: new Vector3(from.x, from.y + 1.3, from.z),
+      to: new Vector3(desk.x, desk.floor * FLOOR_HEIGHT + 1.3, desk.z),
       start: this.time,
       color: new Color(this.departmentColor.get(from.departmentId) ?? '#ffffff').lerp(TINT, 0.25),
     })

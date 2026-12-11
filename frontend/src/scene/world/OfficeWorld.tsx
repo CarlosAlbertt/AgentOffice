@@ -14,13 +14,14 @@ import {
   PlaneGeometry,
   type PointLight,
   type Scene,
+  Object3D,
   Points,
   PointsMaterial,
   ShaderMaterial,
   Vector3,
 } from 'three'
 import type { Building } from '../../domain/building'
-import { type DepartmentLook, buildBuilding } from './buildBuilding'
+import { type DepartmentLook, buildBuilding, directoryOf, floorLabels } from './buildBuilding'
 import type { WorldMaterials } from './kit'
 import { createDaylight, daylightFor } from './daylight'
 import { shownDate, useDayTime } from './dayTime'
@@ -46,29 +47,31 @@ uniform float uMoonVis;
 uniform float uStars;
 uniform float uTime;
 uniform float uHorizonY;
+uniform float uScale;
 varying vec3 vWorld;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void main() {
-  float t = clamp((vWorld.y - uHorizonY) / 3.5, 0.0, 1.0);
+  float S = uScale;
+  float t = clamp((vWorld.y - uHorizonY) / (3.5 * S), 0.0, 1.0);
   vec3 col = mix(uHorizon, uTop, sqrt(t));
 
   float ds = distance(vWorld.xy, uSun);
-  col += uSunGlow * (exp(-ds * 0.45) * 0.55 + smoothstep(0.75, 0.6, ds) * 1.4);
+  col += uSunGlow * (exp(-ds * 0.45 / S) * 0.55 + smoothstep(0.75 * S, 0.6 * S, ds) * 1.4);
 
-  vec2 g = vWorld.xy * 2.5;
+  vec2 g = vWorld.xy * 2.5 / S;
   vec2 cell = floor(g);
   vec2 f = fract(g) - 0.5;
   float h = hash(cell);
   vec2 offset = vec2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5;
   float star = step(0.9, h) * smoothstep(0.09, 0.0, length(f - offset * 0.7));
   star *= 0.65 + 0.35 * sin(uTime * 1.5 + h * 60.0);
-  col += vec3(star) * uStars * smoothstep(uHorizonY + 0.5, uHorizonY + 2.5, vWorld.y);
+  col += vec3(star) * uStars * smoothstep(uHorizonY + 0.5 * S, uHorizonY + 2.5 * S, vWorld.y);
 
   float dm = distance(vWorld.xy, uMoon);
-  col = mix(col, vec3(0.96, 0.95, 0.88), smoothstep(0.42, 0.38, dm) * uMoonVis);
-  col += vec3(0.55, 0.62, 0.85) * exp(-dm * 1.2) * 0.25 * uMoonVis;
+  col = mix(col, vec3(0.96, 0.95, 0.88), smoothstep(0.42 * S, 0.38 * S, dm) * uMoonVis);
+  col += vec3(0.55, 0.62, 0.85) * exp(-dm * 1.2 / S) * 0.25 * uMoonVis;
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -100,17 +103,23 @@ void main() {
   #include <colorspace_fragment>
 }`
 
-const HORIZON_Y = 0.5
-const SKY_Z = -22
-const CITY_Z = -17
+/** The sky is a big backdrop far behind the tower: sizes in its shader scale with this. */
+const SKY_SCALE = 4
+const HORIZON_Y = 10
+const SKY_Z = -48
+const CITY_Z = -32
+const CITY = { w: 130, h: 26 }
 const RAD = Math.PI / 180
 const MOONLIGHT = new Color('#3a4a6e').multiplyScalar(0.55)
+/** The key light aims at the middle of the tower, from this far away. */
+const LIGHT_TARGET = new Vector3(0, 9, 0)
+const LIGHT_DISTANCE = 1.8
 
-/** Where a body at (azimuth, elevation) appears on the sky plane seen through the south windows. */
+/** Where a body at (azimuth, elevation) appears on the sky plane behind the tower. */
 function skyPoint(azimuth: number, elevation: number, out: { x: number; y: number }) {
   const across = Math.max(-1.3, Math.min(1.3, (((azimuth - 180 + 540) % 360) - 180) / 110))
-  out.x = across * 18
-  out.y = HORIZON_Y + 0.25 + elevation * 0.12
+  out.x = across * 14 * SKY_SCALE
+  out.y = HORIZON_Y + (0.25 + elevation * 0.12) * SKY_SCALE
   return out
 }
 
@@ -121,7 +130,7 @@ function points(positions: Vector3[], material: PointsMaterial) {
 }
 
 function createWorld(building: Building, departments: (DepartmentLook & { name: string })[]) {
-  const atlas = atlasTexture(departments)
+  const atlas = atlasTexture(departments, directoryOf(building, departments), floorLabels(building))
   const decor = decorTexture()
   const floor = floorTexture()
   floor.repeat.set((building.bounds.x1 - building.bounds.x0) / 4, (building.bounds.z1 - building.bounds.z0) / 4)
@@ -150,6 +159,7 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
     }),
     decor: new MeshLambertMaterial({ map: decor }),
     decorGlow: new MeshBasicMaterial({ map: decor, toneMapped: false }),
+    glass: new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, side: DoubleSide }),
   }
   const room = buildBuilding(mats, building, departments)
 
@@ -166,6 +176,7 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
       uStars: { value: 0 },
       uTime: { value: 0 },
       uHorizonY: { value: HORIZON_Y },
+      uScale: { value: SKY_SCALE },
     },
     depthWrite: false,
   })
@@ -180,8 +191,8 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
       uLights: { value: 0 },
     },
   })
-  const skyGeometry = new PlaneGeometry(160, 60)
-  const cityGeometry = new PlaneGeometry(90, 8)
+  const skyGeometry = new PlaneGeometry(420, 170)
+  const cityGeometry = new PlaneGeometry(CITY.w, CITY.h)
 
   const glowMaterial = (size: number) =>
     new PointsMaterial({
@@ -194,10 +205,22 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
       blending: AdditiveBlending,
       toneMapped: false,
     })
-  const bulbGlow = points(room.bulbs, glowMaterial(0.42))
-  const lampGlow = points(room.lampGlows, glowMaterial(1.8))
+  // Glows live in each floor's group, so they hide with it.
+  const bulbMaterial = glowMaterial(0.42)
+  const lampMaterial = glowMaterial(1.8)
+  const glows: Points[] = []
+  for (const lv of room.levels) {
+    for (const [positions, material] of [[lv.bulbs, bulbMaterial], [lv.lampGlows, lampMaterial]] as const) {
+      if (!positions.length) continue
+      const p = points(positions, material)
+      lv.group.add(p)
+      glows.push(p)
+    }
+  }
+  const lightTarget = new Object3D()
+  lightTarget.position.copy(LIGHT_TARGET)
 
-  return { room, mats, sky, city, skyGeometry, cityGeometry, bulbGlow, lampGlow, textures: [atlas, decor, floor, glow, rays, skyline] }
+  return { room, mats, sky, city, skyGeometry, cityGeometry, glows, glowMaterials: [bulbMaterial, lampMaterial], lightTarget, textures: [atlas, decor, floor, glow, rays, skyline] }
 }
 
 type World = ReturnType<typeof createWorld>
@@ -233,6 +256,11 @@ class WorldDriver {
 
   invalidate() {
     this.applied = Number.NaN
+  }
+
+  /** Hides every floor above `top`, with its lamps and glows. */
+  showUpTo(top: number) {
+    for (const lv of this.world.room.levels) lv.group.visible = lv.level <= top
   }
 
   frame(delta: number, elapsed: number, reducedMotion: boolean, lights: Lights) {
@@ -289,7 +317,7 @@ class WorldDriver {
       const el = Math.max(4, this.elevation) * RAD
       // Artistic, not physical: the sun sweeps left to right but always lights the agents' faces.
       this.dayPos.set(-Math.sin(az) * Math.cos(el) * 28, 6 + Math.sin(el) * 28, 18)
-      key.position.lerpVectors(this.dayPos, this.nightPos, d.keyInterior)
+      key.position.lerpVectors(this.dayPos, this.nightPos, d.keyInterior).multiplyScalar(LIGHT_DISTANCE).add(LIGHT_TARGET)
       key.color.copy(d.key)
       key.intensity = d.keyIntensity
     }
@@ -307,7 +335,10 @@ class WorldDriver {
     const surface = (world.mats.surface as MeshBasicMaterial).color
     const day = 1 - d.keyInterior
     surface.copy(d.hemiSky).multiplyScalar(d.hemiIntensity)
-    if (key) surface.add(this.light.copy(d.key).multiplyScalar(d.keyIntensity * Math.max(0, key.position.y / key.position.length())))
+    if (key) {
+      const dir = this.dayPos.copy(key.position).sub(LIGHT_TARGET).normalize()
+      surface.add(this.light.copy(d.key).multiplyScalar(d.keyIntensity * Math.max(0, dir.y)))
+    }
     surface.multiplyScalar(day / Math.PI).add(this.light.copy(MOONLIGHT).multiplyScalar(1 - day))
 
     for (const light of lamps) if (light) light.intensity = d.lamps * 5
@@ -317,9 +348,9 @@ class WorldDriver {
     rays.opacity = d.rays * 0.16
     rays.color.copy(d.sunGlow).lerp(tint.set('#fff3dc'), 0.4)
     rays.visible = d.rays > 0.01
-    for (const glow of [world.bulbGlow, world.lampGlow]) {
-      ;(glow.material as PointsMaterial).opacity = d.lamps * 0.9
-      glow.visible = d.lamps > 0.02
+    for (const material of world.glowMaterials) {
+      material.opacity = d.lamps * 0.9
+      material.visible = d.lamps > 0.02
     }
     scene.environmentIntensity = d.environment
     if (scene.background instanceof Color) scene.background.copy(d.background)
@@ -330,23 +361,24 @@ class WorldDriver {
 interface Props {
   building: Building
   departments: (DepartmentLook & { name: string })[]
+  /** Highest floor drawn: the ones above are hidden to look into it from above. */
+  visibleTop: number
   shadows: boolean
   lampLights: boolean
   reducedMotion: boolean
 }
 
 /**
- * The office building, lit by Madrid's real sun: dawn, day, sunset and a cosy night with
- * lamps and string lights. Light and colours are recomputed from the sun's elevation each frame
- * (cheap: a handful of uniforms), geometry never changes.
+ * The office tower, lit by Madrid's real sun: dawn, day, sunset and a cosy night with lamps and
+ * string lights. Light and colours are recomputed from the sun's elevation each frame (cheap: a
+ * handful of uniforms), geometry never changes.
  */
-export function OfficeWorld({ building, departments, shadows, lampLights, reducedMotion }: Props) {
+export function OfficeWorld({ building, departments, visibleTop, shadows, lampLights, reducedMotion }: Props) {
   const scene = useThree((s) => s.scene)
   const key = useRef<DirectionalLight>(null)
   const fill = useRef<DirectionalLight>(null)
   const hemi = useRef<HemisphereLight>(null)
-  const loungeLight = useRef<PointLight>(null)
-  const cafeLight = useRef<PointLight>(null)
+  const lamps = useRef<(PointLight | null)[]>([])
 
   // Rebuilt only when the floor plan changes (a department or an agent added or removed).
   const world = useMemo(() => createWorld(building, departments), [building, departments])
@@ -356,13 +388,14 @@ export function OfficeWorld({ building, departments, shadows, lampLights, reduce
     () => () => {
       world.room.geometries.forEach((g) => g.dispose())
       Object.values(world.mats).forEach((m) => m.dispose())
-      ;[world.sky, world.city, world.bulbGlow.material, world.lampGlow.material].forEach((m) => (m as { dispose: () => void }).dispose())
-      ;[world.skyGeometry, world.cityGeometry, world.bulbGlow.geometry, world.lampGlow.geometry].forEach((g) => g.dispose())
+      ;[world.sky, world.city, ...world.glowMaterials].forEach((m) => m.dispose())
+      ;[world.skyGeometry, world.cityGeometry, ...world.glows.map((g) => g.geometry)].forEach((g) => g.dispose())
       world.textures.forEach((t) => t.dispose())
     },
     [world],
   )
 
+  useEffect(() => driver.showUpTo(visibleTop), [driver, visibleTop])
   // Lights that mount later (quality change) need the current values: re-apply on the next frame.
   useEffect(() => driver.invalidate(), [driver, lampLights, shadows])
 
@@ -371,7 +404,7 @@ export function OfficeWorld({ building, departments, shadows, lampLights, reduce
       key: key.current,
       fill: fill.current,
       hemi: hemi.current,
-      lamps: [loungeLight.current, cafeLight.current],
+      lamps: lamps.current,
       scene,
     })
   })
@@ -379,31 +412,40 @@ export function OfficeWorld({ building, departments, shadows, lampLights, reduce
   return (
     <>
       <hemisphereLight ref={hemi} />
+      <primitive object={world.lightTarget} />
       <directionalLight
         ref={key}
+        target={world.lightTarget}
         castShadow={shadows}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-26}
-        shadow-camera-right={26}
-        shadow-camera-top={18}
-        shadow-camera-bottom={-18}
+        shadow-camera-left={-28}
+        shadow-camera-right={28}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
         shadow-camera-near={1}
-        shadow-camera-far={90}
+        shadow-camera-far={140}
         shadow-bias={-0.0005}
         shadow-normalBias={0.02}
       />
-      <directionalLight ref={fill} position={[0, 6, -14]} />
-      {lampLights && (
-        <>
-          <pointLight ref={loungeLight} position={world.room.loungeLamp} color="#ffb867" distance={8} decay={2} intensity={0} />
-          <pointLight ref={cafeLight} position={world.room.cafeLamp} color="#ffb867" distance={8} decay={2} intensity={0} />
-        </>
-      )}
+      <directionalLight ref={fill} position={[0, 12, -24]} />
+      {lampLights &&
+        world.room.lamps.map((lamp, i) => (
+          <pointLight
+            key={i}
+            ref={(l) => {
+              lamps.current[i] = l
+            }}
+            position={lamp.at}
+            visible={lamp.level <= visibleTop}
+            color="#ffb867"
+            distance={8}
+            decay={2}
+            intensity={0}
+          />
+        ))}
       <primitive object={world.room.root} />
-      <mesh geometry={world.skyGeometry} material={world.sky} position={[0, 12, SKY_Z]} />
-      <mesh geometry={world.cityGeometry} material={world.city} position={[0, -1.6 + 4, CITY_Z]} />
-      <primitive object={world.bulbGlow} />
-      <primitive object={world.lampGlow} />
+      <mesh geometry={world.skyGeometry} material={world.sky} position={[0, 40, SKY_Z]} />
+      <mesh geometry={world.cityGeometry} material={world.city} position={[0, CITY.h / 2 - 1, CITY_Z]} />
     </>
   )
 }

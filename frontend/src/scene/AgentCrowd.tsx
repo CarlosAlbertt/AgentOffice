@@ -10,6 +10,10 @@ import { Crowd, type Visit } from './crowd/Crowd'
 
 interface Props {
   building: Building
+  /** Agents above this floor are hidden with it. */
+  visibleTop: number
+  /** One floor is looked at on its own: only its agents get labels. */
+  solo: boolean
   shadows: boolean
   reducedMotion: boolean
 }
@@ -21,9 +25,10 @@ const BUSY = new Set(['WORKING', 'WAITING', 'ERROR'])
  * Every agent of the catalogue as a small character walking the building. Positions come from the
  * simulation in Crowd; React mounts the instanced meshes once and the few labels that matter.
  */
-export function AgentCrowd({ building, shadows, reducedMotion }: Props) {
+export function AgentCrowd({ building, visibleTop, solo, shadows, reducedMotion }: Props) {
   const crowd = useMemo(() => new Crowd(building), [building])
   useEffect(() => () => crowd.dispose(), [crowd])
+  useEffect(() => crowd.setVisibleTop(visibleTop, solo), [crowd, visibleTop, solo])
 
   const departments = useOffice((s) => s.departments)
   const focus = useOffice((s) => s.focus)
@@ -66,11 +71,12 @@ function AgentLabels({ crowd }: { crowd: Crowd }) {
   const departments = useOffice((s) => s.departments)
   const focusId = useOffice((s) => s.focusId)
   const visits = useSyncExternalStore(crowd.subscribe, crowd.getVisits)
+  const hidden = useSyncExternalStore(crowd.subscribe, crowd.getHidden)
 
   const byId = new Map(departments.flatMap((d) => d.agents.map((a) => [a.id, a] as const)))
   const visiting = new Map(visits.map((v: Visit) => [v.from, v.to]))
   const shown = departments.flatMap((d) =>
-    d.agents.filter((a) => a.kind !== 'PLANNED' && (d.id === focusId || ATTENTION.has(a.status) || visiting.has(a.id))),
+    d.agents.filter((a) => a.kind !== 'PLANNED' && !hidden.has(a.id) && (d.id === focusId || ATTENTION.has(a.status) || visiting.has(a.id))),
   )
 
   return shown.map((a) => {

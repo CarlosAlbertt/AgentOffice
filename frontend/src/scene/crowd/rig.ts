@@ -83,6 +83,8 @@ export function createRig(): Rig {
 
 export interface PoseInput {
   x: number
+  /** Height of the feet: the floor the agent is on. */
+  y: number
   z: number
   yaw: number
   pose: Pose
@@ -101,7 +103,7 @@ export interface PoseInput {
 export function poseRig(rig: Rig, p: PoseInput): boolean {
   const { root, hips, spine, head, nodes } = rig
   const t = p.still ? 0 : p.time + p.phase
-  root.position.set(p.x, 0, p.z)
+  root.position.set(p.x, p.y, p.z)
   root.rotation.set(0, p.yaw, 0)
   hips.position.y = p.seated ? p.seatHeight : 0.27
   hips.rotation.set(0, 0, 0)
@@ -154,6 +156,39 @@ export function poseRig(rig: Rig, p: PoseInput): boolean {
       nodes.armL.rotation.set(-1.2 + Math.sin(t * 11) * 0.2, 0, -0.2)
       nodes.armR.rotation.set(-1.2 + Math.cos(t * 9) * 0.2, 0, 0.2)
       hips.position.y += Math.abs(Math.sin(t * 6)) * 0.02
+      break
+    case 'jog': {
+      // Running on the spot (a treadmill): quick strides, bent arms, a bounce.
+      const s = t * 9
+      const swing = Math.sin(s)
+      nodes.legL.rotation.x = swing * 0.8
+      nodes.legR.rotation.x = -swing * 0.8
+      nodes.armL.rotation.set(-0.9 - swing * 0.5, 0, 0.2)
+      nodes.armR.rotation.set(-0.9 + swing * 0.5, 0, -0.2)
+      hips.position.y += Math.abs(Math.cos(s)) * 0.05
+      spine.rotation.x = 0.12
+      head.rotation.y = 0
+      break
+    }
+    case 'stretch': {
+      // Yoga on a mat: arms up, a slow bend from side to side.
+      const k = Math.sin(t * 0.9)
+      nodes.armL.rotation.set(0, 0, 2.85 + k * 0.12)
+      nodes.armR.rotation.set(0, 0, -2.85 + k * 0.12)
+      spine.rotation.z = k * 0.28
+      head.rotation.set(-0.1, 0, k * 0.15)
+      nodes.legL.rotation.z = 0.12
+      nodes.legR.rotation.z = -0.12
+      break
+    }
+    case 'recline':
+      // Lying back on a sun lounger, hands behind the head.
+      spine.rotation.x = -0.95
+      head.rotation.set(0.55, Math.sin(t * 0.3) * 0.2, 0)
+      nodes.legL.rotation.x = -1.5
+      nodes.legR.rotation.x = -1.5
+      nodes.armL.rotation.set(-2.6, 0, 0.7)
+      nodes.armR.rotation.set(-2.6, 0, -0.7)
       break
     case 'sit':
     case 'stand':
