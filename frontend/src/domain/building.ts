@@ -170,6 +170,8 @@ export const WALL_THICKNESS = 0.12
 export const DOOR_WIDTH = 1.3
 export const DESK_SIZE = { w: 1.1, d: 0.66 }
 export const DESKS_PER_ROOM = 8
+/** Depth of the planter that runs along the open front of every upper floor. */
+export const FRONT_PLANTER = 0.45
 /** Upper floors hold three departments each, and one shared area. */
 const DEPARTMENTS_PER_FLOOR = 3
 const MIN_UPPER_FLOORS = 2
@@ -298,6 +300,8 @@ export function layoutBuilding(departments: DepartmentPlan[]): Building {
   plan.forEach((uses, level) => {
     const walls: Wall[] = []
     const obstacles: Rect[] = [rect(-CORE_WIDTH / 2, BACK_Z, CORE_WIDTH / 2, CORE_BACK)]
+    // Upper floors open onto the street behind a balustrade, with a planter along it.
+    if (level > 0) obstacles.push(rect(-W, FRONT_Z - FRONT_PLANTER, W, FRONT_Z))
     floors.push({ level, roof: false, walls, obstacles })
 
     // The lift core: solid walls along the shafts; plaster-and-glass partitions between the bays.

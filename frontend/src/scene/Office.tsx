@@ -6,6 +6,7 @@ import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerat
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useOffice } from '../store/officeStore'
 import { AgentCrowd } from './AgentCrowd'
+import { AmbientOcclusion } from './AmbientOcclusion'
 import { CameraRig } from './CameraRig'
 import { currentSettings, useQuality } from './quality'
 import { PerfProbe } from './PerfProbe'
@@ -100,6 +101,7 @@ export function Office() {
       {/* Stay in front: from behind, the cut-away tower shows its back walls. */}
       <OrbitControls makeDefault enableDamping maxPolarAngle={1.48} minAzimuthAngle={-1.0} maxAzimuthAngle={1.0} minDistance={2} maxDistance={130} />
       <CameraRig />
+      {quality.ao && <AmbientOcclusion />}
       {perfEnabled() && <PerfProbe />}
     </Canvas>
   )

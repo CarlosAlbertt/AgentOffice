@@ -49,9 +49,36 @@ uniform float uStars;
 uniform float uTime;
 uniform float uHorizonY;
 uniform float uScale;
+uniform vec3 uCloudLit;
+uniform vec3 uCloudShade;
+uniform vec3 uRidgeFar;
+uniform vec3 uRidgeNear;
 varying vec3 vWorld;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    v += a * noise(p);
+    p = p * 2.03 + vec2(1.7, 9.2);
+    a *= 0.5;
+  }
+  return v;
+}
+
+// Height of a mountain range above the horizon, in sky units: a few sines make soft sierras.
+float ridge(float x, float seed) {
+  return 0.9 + 0.55 * sin(x * 0.11 + seed) + 0.3 * sin(x * 0.27 + seed * 2.3) + 0.12 * sin(x * 0.71 + seed * 5.1);
+}
 
 void main() {
   float S = uScale;
@@ -73,6 +100,20 @@ void main() {
   float dm = distance(vWorld.xy, uMoon);
   col = mix(col, vec3(0.96, 0.95, 0.88), smoothstep(0.42 * S, 0.38 * S, dm) * uMoonVis);
   col += vec3(0.55, 0.62, 0.85) * exp(-dm * 1.2 / S) * 0.25 * uMoonVis;
+
+  // Clouds: soft cumulus drifting east, brighter where they are thick, in a band above the horizon.
+  float alt = (vWorld.y - uHorizonY) / S;
+  vec2 q = vec2(vWorld.x / (S * 7.0) + uTime * 0.006, alt / 2.2);
+  float density = fbm(q * vec2(1.0, 2.4)) * smoothstep(1.6, 3.2, alt) * smoothstep(11.0, 6.5, alt);
+  float cloud = smoothstep(0.34, 0.46, density);
+  float core = smoothstep(0.4, 0.62, density);
+  col = mix(col, mix(uCloudShade, uCloudLit, core), cloud * 0.92);
+
+  // Two hazy sierras on the horizon, the far one paler.
+  float far = ridge(vWorld.x / S, 1.3) * 1.25 + 0.35;
+  float near = ridge(vWorld.x / S + 40.0, 4.2) * 0.8;
+  col = mix(col, uRidgeFar, step(alt, far) * smoothstep(-0.6, 0.0, alt) * 0.95);
+  col = mix(col, mix(uRidgeNear, uRidgeFar, clamp(alt / max(near, 0.01), 0.0, 1.0) * 0.4), step(alt, near));
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -108,9 +149,11 @@ void main() {
 const SKY_SCALE = 4
 const HORIZON_Y = 10
 const SKY_Z = -48
-const CITY_Z = -32
-const CITY = { w: 130, h: 26 }
+const CITY_Z = -46
+const CITY = { w: 220, h: 30 }
 const RAD = Math.PI / 180
+/** Cars wrap around past this distance from the middle, out of sight behind the gardens. */
+const TRAFFIC_END = 75
 const MOONLIGHT = new Color('#3a4a6e').multiplyScalar(0.55)
 /** The key light aims at the middle of the tower, from this far away. */
 const LIGHT_TARGET = new Vector3(0, 9, 0)
@@ -165,6 +208,7 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
     // Unlit and front faces only: panes are thin boxes, so their near face is enough, and lighting a
     // pane that is 80% see-through is not worth a lit shader over a large part of the screen.
     glass: new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false }),
+    windows: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   }
   const room = buildBuilding(mats, building, departments)
 
@@ -182,6 +226,10 @@ function createWorld(building: Building, departments: (DepartmentLook & { name: 
       uTime: { value: 0 },
       uHorizonY: { value: HORIZON_Y },
       uScale: { value: SKY_SCALE },
+      uCloudLit: { value: new Color() },
+      uCloudShade: { value: new Color() },
+      uRidgeFar: { value: new Color() },
+      uRidgeNear: { value: new Color() },
     },
     depthWrite: false,
   })
@@ -291,8 +339,8 @@ class WorldDriver {
       this.apply(lights)
     }
 
-    const sky = world.sky.uniforms
-    if (sky.uStars.value > 0 && !reducedMotion) sky.uTime.value += delta
+    // Clouds drift and stars twinkle.
+    if (!reducedMotion) world.sky.uniforms.uTime.value += delta
 
     // Clock hands show the time on display (the preset's, or the real one)
     const t = madridTime(this.shown)
@@ -301,6 +349,13 @@ class WorldDriver {
     world.room.hourHand.rotation.z = -(((t.hour % 12) + minutes / 60) / 12) * Math.PI * 2
 
     if (!reducedMotion) (world.mats.screen as MeshBasicMaterial).color.setHSL((elapsed * 0.04) % 1, 0.35, 0.82)
+    if (!reducedMotion) {
+      for (const { car, speed } of world.room.traffic) {
+        car.position.x += speed * Math.min(delta, 0.1)
+        if (car.position.x > TRAFFIC_END) car.position.x = -TRAFFIC_END
+        else if (car.position.x < -TRAFFIC_END) car.position.x = TRAFFIC_END
+      }
+    }
   }
 
   private apply({ key, fill, hemi, lamps, scene }: Lights) {
@@ -314,6 +369,12 @@ class WorldDriver {
     sky.uMoon.value = { ...skyPoint(this.azimuth + 180, -this.elevation * 0.8 + 18, this.spot) }
     sky.uMoonVis.value = d.stars
     sky.uStars.value = d.stars
+    // Clouds catch the sun: white by day, peach at dusk, slate under the moon.
+    const day = Math.max(0, Math.min(1, 1 - d.stars))
+    sky.uCloudLit.value.copy(d.skyTop).multiplyScalar(1.7).lerp(tint.set('#ffffff'), day * 0.9).lerp(d.sunGlow, 0.18 * day)
+    sky.uCloudShade.value.copy(d.skyTop).lerp(d.skyHorizon, 0.5).multiplyScalar(0.92 + 0.15 * day).lerp(tint.set('#dfe6f2'), day * 0.45)
+    sky.uRidgeFar.value.copy(d.skyHorizon).lerp(d.city, 0.28)
+    sky.uRidgeNear.value.copy(d.skyHorizon).lerp(d.city, 0.5).lerp(tint.set('#6f8f7a'), 0.18 * day)
 
     const city = world.city.uniforms
     city.uFar.value.copy(d.city).lerp(d.skyHorizon, 0.35)
@@ -341,16 +402,18 @@ class WorldDriver {
     // Unlit outdoors: what a Lambert surface facing the sky would get (irradiance / π) by day; at
     // night the interior lamps do not reach it, only a little blue moonlight.
     const surface = (world.mats.surface as MeshBasicMaterial).color
-    const day = 1 - d.keyInterior
+    const daylit = 1 - d.keyInterior
     surface.copy(d.hemiSky).multiplyScalar(d.hemiIntensity)
     if (key) {
       const dir = this.dayPos.copy(key.position).sub(LIGHT_TARGET).normalize()
       surface.add(this.light.copy(d.key).multiplyScalar(d.keyIntensity * Math.max(0, dir.y)))
     }
-    surface.multiplyScalar(day / Math.PI).add(this.light.copy(MOONLIGHT).multiplyScalar(1 - day))
+    surface.multiplyScalar(daylit / Math.PI).add(this.light.copy(MOONLIGHT).multiplyScalar(1 - daylit))
 
     // Glass is tinted like the walls, warmer at night when the rooms behind it are lit.
     ;(world.mats.glass as MeshBasicMaterial).color.copy(surface).lerp(tint.set('#ffe2b8'), d.lamps * 0.5)
+    // City windows: sky-blue glass by day, warm lit rooms after dark.
+    ;(world.mats.windows as MeshBasicMaterial).color.copy(surface).multiply(tint.set('#a9c2d6')).lerp(this.light.set('#f6c47e'), d.lamps * 0.85)
     // Every lit pixel pays for every point light, even a dark or distant one: off by day and above the cut.
     lamps.forEach((light, i) => {
       if (!light) return

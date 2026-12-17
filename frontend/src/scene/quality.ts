@@ -10,6 +10,8 @@ export interface QualitySettings {
   shadows: boolean
   /** Real light from the lamps (two point lights). Without it lamps still glow, they just light nothing. */
   lampLights: boolean
+  /** Ambient occlusion pass: soft contact shadow in corners and under furniture. Costs a few full-screen passes. */
+  ao: boolean
 }
 
 const STORAGE_KEY = 'agentoffice.quality'
@@ -25,11 +27,11 @@ const MAX_DPR = 1.5
 export function settingsFor(level: QualityLevel, mode: QualityMode, deviceDpr: number): QualitySettings {
   switch (level) {
     case 'alta':
-      return { dpr: Math.min(deviceDpr, MAX_DPR), antialias: true, shadows: true, lampLights: true }
+      return { dpr: Math.min(deviceDpr, MAX_DPR), antialias: true, shadows: true, lampLights: true, ao: true }
     case 'media':
-      return { dpr: 1, antialias: true, shadows: false, lampLights: true }
+      return { dpr: 1, antialias: true, shadows: false, lampLights: true, ao: false }
     case 'baja':
-      return { dpr: 0.75, antialias: mode !== 'baja', shadows: false, lampLights: false }
+      return { dpr: 0.75, antialias: mode !== 'baja', shadows: false, lampLights: false, ao: false }
   }
 }
 
@@ -41,7 +43,7 @@ export function autoSettings(factor: number, deviceDpr: number): QualitySettings
   const k = Math.min(1, Math.max(0, factor))
   const top = Math.max(MIN_AUTO_DPR, Math.min(deviceDpr, MAX_DPR))
   const dpr = Math.round((MIN_AUTO_DPR + k * (top - MIN_AUTO_DPR)) * 20) / 20 // 0.05 steps: no resize churn
-  return { dpr, antialias: true, shadows: k >= 0.9, lampLights: k >= 0.5 }
+  return { dpr, antialias: true, shadows: k >= 0.9, lampLights: k >= 0.5, ao: k >= 0.9 }
 }
 
 export const levelForFactor = (factor: number): QualityLevel => (factor >= 0.9 ? 'alta' : factor >= 0.5 ? 'media' : 'baja')

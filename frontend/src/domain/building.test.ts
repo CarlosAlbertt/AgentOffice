@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type DepartmentPlan, type Rect, BACK_Z, FRONT_Z, layoutBuilding, layoutKey, levelY, roomOf } from './building'
-import { BuildingNav, pathLength } from './nav'
+import { type DepartmentPlan, type Rect, BACK_Z, FRONT_PLANTER, FRONT_Z, layoutBuilding, layoutKey, levelY, roomOf } from './building'
+import { BuildingNav, NavGrid, pathLength } from './nav'
 import { OfficeSim, VISIT_COOLDOWN, seeded } from './simulation'
 
 const agents = (prefix: string, n: number, planned = 0) => [
@@ -143,6 +143,15 @@ describe('BuildingNav', () => {
         for (const w of walls) expect(inside(q, w)).toBe(false)
       }
       prev = p
+    }
+  })
+
+  it('keeps agents out of the planters along the upper floors\' fronts', () => {
+    const z = FRONT_Z - FRONT_PLANTER / 2
+    for (const x of [-10, 0, 10]) {
+      expect(NavGrid.forFloor(building, 1).isWalkable({ x, z })).toBe(false)
+      // The ground floor has a shop front instead: its edge stays walkable.
+      expect(NavGrid.forFloor(building, 0).isWalkable({ x, z })).toBe(true)
     }
   })
 

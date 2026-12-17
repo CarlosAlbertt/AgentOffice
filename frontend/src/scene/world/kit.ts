@@ -47,6 +47,8 @@ export interface WorldMaterials {
   decorGlow: Material
   /** Window panes and glass partitions: see-through, coloured per vertex. */
   glass: Material
+  /** City windows: look like the facade by day, light up warm at night. */
+  windows: Material
 }
 
 export type MatName = keyof WorldMaterials

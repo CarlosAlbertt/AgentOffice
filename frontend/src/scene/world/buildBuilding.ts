@@ -1,12 +1,13 @@
 import { type BufferGeometry, Group, Mesh, type Object3D, Vector3 } from 'three'
-import { type AmenityKind, type Building, type Point, ROOM_FRONT_Z, type RoomLayout, floorLabel, levelY } from '../../domain/building'
+import { type AmenityKind, BACK_Z, type Building, CEILING, type Point, ROOM_FRONT_Z, type RoomLayout, floorLabel, levelY } from '../../domain/building'
 import { bakeStatic, shadeContacts } from './bakeStatic'
 import { FLOOR_SIGNS, departmentSignRect } from './atlas'
 import { type AmenityOut, amenity } from './amenities'
 import { dressRoom, furnishRoom } from './decorate'
 import { workstation } from './furniture'
 import { C, Kit, type LevelOut, type WorldMaterials } from './kit'
-import { outdoors } from './outdoors'
+import { corridor } from './corridor'
+import { type Traffic, outdoors } from './outdoors'
 import { backWall, core, doorSign, floorSurface, front, partitions, sides, slab } from './structure'
 import type { DirectoryLine } from './textures'
 import { type Theme, themeFor } from './themes'
@@ -25,6 +26,8 @@ export interface BuiltBuilding {
   minuteHand: Object3D
   /** Lamps that light their surroundings at night, in world coordinates. */
   lamps: { level: number; at: Vector3 }[]
+  /** Cars driving along the street (ground floor). */
+  traffic: Traffic[]
 }
 
 export interface DepartmentLook {
@@ -67,8 +70,17 @@ function room(k: Kit, lv: LevelOut, b: Building, r: RoomLayout, color: string, s
   for (const d of Object.values(b.desks)) if (d.departmentId === r.departmentId) workstation(k, lv, d.x, d.z, color, seed++, false, theme)
   for (const d of b.freeDesks) if (d.departmentId === r.departmentId) workstation(k, lv, d.x, d.z, color, seed++, true, theme)
   dressRoom(k, r, theme)
+  airConditioner(k, (r.bounds.x0 + r.bounds.x1) / 2 + 1.3)
   furnishRoom(k, r, theme, color)
   if (signIndex >= 0) doorSign(k, departmentSignRect(signIndex), r.door)
+}
+
+/** Split air-conditioning unit high on the back wall, over the window. */
+function airConditioner(k: Kit, x: number) {
+  const z = BACK_Z + 0.14
+  k.soft(0.95, 0.3, 0.22, 0.05, '#f4f2ee', x, CEILING - 0.42, z, { mat: 'glossy' })
+  k.box(0.8, 0.025, 0.02, '#c9ccd0', x, CEILING - 0.53, z + 0.1, { shadow: false })
+  k.box(0.05, 0.03, 0.01, '#5fcf7a', x + 0.38, CEILING - 0.36, z + 0.112, { shadow: false })
 }
 
 /** Builds the whole tower. Geometry is merged per floor and material; dispose `geometries` when done. */
@@ -84,11 +96,12 @@ export function buildBuilding(mats: WorldMaterials, b: Building, departments: De
   })
   const extras: AmenityOut = { hourHand: new Group(), minuteHand: new Group(), lamps: [] }
   const looks = new Map(departments.map((d) => [d.id, d.color]))
+  let traffic: Traffic[] = []
 
   for (const f of b.floors) {
     const lv = levels[f.level]
     const k = new Kit(mats, lv.group)
-    if (f.level === 0) outdoors(k, lv, b)
+    if (f.level === 0) traffic = outdoors(k, lv, b)
     slab(k, f.level)
     floorSurface(k, f.roof)
     if (!f.roof) backWall(k, f.level)
@@ -97,6 +110,7 @@ export function buildBuilding(mats: WorldMaterials, b: Building, departments: De
     const amenities = b.amenities.filter((a) => a.floor === f.level)
     const doors: Point[] = [...rooms.map((r) => r.door), ...amenities.filter((a) => a.enclosed).map((a) => ({ x: (a.bounds.x0 + a.bounds.x1) / 2, z: ROOM_FRONT_Z }))]
     partitions(k, f.walls, doors)
+    if (!f.roof) corridor(k, f.level, doors)
     core(k, f.level, f.roof)
     front(k, lv, f.level, f.roof)
     for (const r of rooms) {
@@ -106,7 +120,7 @@ export function buildBuilding(mats: WorldMaterials, b: Building, departments: De
     for (const a of amenities) amenity(k, lv, a, b, extras)
   }
 
-  const geometries = bakeStatic(root, new Set<Object3D>([...levels.map((l) => l.group), extras.hourHand, extras.minuteHand]))
+  const geometries = bakeStatic(root, new Set<Object3D>([...levels.map((l) => l.group), extras.hourHand, extras.minuteHand, ...traffic.map((t) => t.car)]))
   for (const lv of levels) {
     for (const child of lv.group.children) {
       if (!(child instanceof Mesh)) continue
@@ -121,6 +135,7 @@ export function buildBuilding(mats: WorldMaterials, b: Building, departments: De
     geometries,
     hourHand: extras.hourHand,
     minuteHand: extras.minuteHand,
+    traffic,
     lamps: extras.lamps.map(({ level, at }) => ({ level, at: new Vector3(at.x, at.y + levelY(level), at.z) })),
   }
 }

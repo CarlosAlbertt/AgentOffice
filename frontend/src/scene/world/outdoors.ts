@@ -1,6 +1,7 @@
-import { BufferAttribute, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, PlaneGeometry, Vector3 } from 'three'
-import { type Building, FRONT_Z, HALF_WIDTH } from '../../domain/building'
+import { BufferAttribute, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, type Object3D, PlaneGeometry, Vector3 } from 'three'
+import { BACK_Z, type Building, FRONT_Z, HALF_WIDTH } from '../../domain/building'
 import { seeded } from '../../domain/simulation'
+import { city } from './city'
 import type { Kit, LevelOut, Opts } from './kit'
 
 // Around the tower: a paved plaza with planters, flags and lampposts in front of the entrance, a
@@ -124,16 +125,60 @@ function pond(k: Kit, x: number, z: number, rnd: () => number) {
   for (let i = 0; i < 6; i++) k.cyl(0.015, 0.02, 0.7 + rnd() * 0.4, '#6c8f4a', 1.7 + rnd() * 0.4, 0.4, -0.6 + rnd() * 0.5, { ...OUT, parent: g, rz: (rnd() - 0.5) * 0.3 }, 4)
 }
 
-/** A small rounded car parked along the street. */
+/** A small rounded car: bumpers, mirrors, lights, a tinted glasshouse. Front towards +x. */
 function car(k: Kit, x: number, z: number, color: string, ry = 0) {
   const g = k.at(x, z, ry)
   k.soft(1.9, 0.5, 0.95, 0.18, color, 0, 0.42, 0, { ...OUT, parent: g })
   k.soft(1.05, 0.42, 0.85, 0.16, color, -0.1, 0.82, 0, { ...OUT, parent: g })
   k.box(1.0, 0.3, 0.87, '#9fc3d6', -0.1, 0.84, 0, { ...OUT, parent: g, s: [0.98, 1, 1] })
+  k.box(0.04, 0.26, 0.8, '#7fa6bd', 0.42, 0.85, 0, { ...OUT, parent: g, rz: 0.5 })
+  for (const s of [-1, 1]) {
+    k.box(0.12, 0.12, 0.98, '#3a3d44', s * 0.95, 0.27, 0, { ...OUT, parent: g })
+    k.box(0.08, 0.06, 0.1, color, 0.3, 0.72, s * 0.5, { ...OUT, parent: g })
+  }
   for (const [wx, wz] of [[-0.62, 0.45], [0.62, 0.45], [-0.62, -0.45], [0.62, -0.45]]) {
     k.cyl(0.19, 0.19, 0.14, '#2b2d31', wx, 0.19, wz, { ...OUT, parent: g, rx: Math.PI / 2 }, 12)
+    k.cyl(0.09, 0.09, 0.15, '#c9ced4', wx, 0.19, wz, { ...OUT, parent: g, rx: Math.PI / 2 }, 8)
   }
-  for (const s of [-1, 1]) k.box(0.04, 0.08, 0.18, s > 0 ? '#fff4c2' : '#e05a4f', s * 0.95, 0.48, 0.3, { ...OUT, parent: g })
+  for (const s of [-1, 1]) {
+    for (const lz of [-0.3, 0.3]) k.box(0.04, 0.08, 0.18, s > 0 ? '#fff4c2' : '#e05a4f', s * 0.95, 0.48, lz, { ...OUT, parent: g })
+  }
+  return g
+}
+
+/** Traffic light on a pole, facing the road (+z rotated by ry). */
+function trafficLight(k: Kit, x: number, z: number, ry: number) {
+  const g = k.at(x, z, ry)
+  k.cyl(0.05, 0.06, 2.6, '#3a3f44', 0, 1.3, 0, { ...OUT, parent: g }, 8)
+  k.box(0.26, 0.72, 0.22, '#2c3034', 0, 2.75, 0.06, { ...OUT, parent: g })
+  for (const [i, color] of ['#e05a4f', '#e9b44c', '#5fcf7a'].entries()) k.cyl(0.07, 0.07, 0.04, i === 2 ? color : '#4a4f55', 0, 2.97 - i * 0.22, 0.18, { ...OUT, parent: g, rx: Math.PI / 2 }, 10)
+  k.box(0.22, 0.3, 0.16, '#2c3034', 0, 1.2, 0.08, { ...OUT, parent: g })
+  k.box(0.12, 0.12, 0.02, '#5fcf7a', 0, 1.22, 0.17, { ...OUT, parent: g })
+}
+
+/** Bus stop: glass shelter, bench, timetable and a sign on a pole. */
+function busStop(k: Kit, x: number, z: number) {
+  const g = k.at(x, z, Math.PI)
+  k.box(3.2, 0.06, 1.3, '#d8dde1', 0, 2.35, 0, { ...OUT, parent: g })
+  for (const s of [-1, 1]) k.box(0.06, 2.35, 0.06, '#8d9299', s * 1.55, 1.175, -0.55, { ...OUT, parent: g })
+  k.box(3.1, 1.9, 0.03, '#bcd6e2', 0, 1.25, -0.58, { ...OUT, parent: g })
+  k.box(1.1, 1.6, 0.05, '#f3ead9', 1.0, 1.25, -0.54, { ...OUT, parent: g })
+  k.box(0.9, 0.5, 0.06, '#3f8f8b', 1.0, 1.7, -0.5, { ...OUT, parent: g })
+  k.box(1.8, 0.06, 0.4, '#b07a4f', -0.5, 0.48, -0.3, { ...OUT, parent: g })
+  for (const s of [-1, 1]) k.box(0.05, 0.46, 0.35, '#3a3f44', -0.5 + s * 0.8, 0.23, -0.3, { ...OUT, parent: g })
+  k.cyl(0.04, 0.04, 2.8, '#8d9299', 1.9, 1.4, 0.4, { ...OUT, parent: g }, 6)
+  k.cyl(0.28, 0.28, 0.05, '#3f8f8b', 1.9, 2.8, 0.4, { ...OUT, parent: g, rx: Math.PI / 2 }, 16)
+}
+
+function bin(k: Kit, x: number, z: number) {
+  k.cyl(0.2, 0.17, 0.7, '#2f5f4f', x, 0.35, z, OUT, 10)
+  k.cyl(0.22, 0.22, 0.05, '#264c40', x, 0.72, z, OUT, 10)
+}
+
+function hydrant(k: Kit, x: number, z: number) {
+  k.cyl(0.09, 0.11, 0.5, '#d9483b', x, 0.25, z, OUT, 8)
+  k.ball(0.1, '#d9483b', x, 0.52, z, OUT, 8)
+  k.cyl(0.04, 0.04, 0.3, '#c23a2f', x, 0.32, z, { ...OUT, rz: Math.PI / 2 }, 6)
 }
 
 function flag(k: Kit, x: number, z: number, color: string, stripe: string) {
@@ -144,8 +189,14 @@ function flag(k: Kit, x: number, z: number, color: string, stripe: string) {
   k.box(1.2, 0.18, 0.025, stripe, 0, -0.1, 0, { ...OUT, parent: g, ry: 0.15 })
 }
 
-/** Lawn, the entrance plaza, the street and the gardens around the tower. */
-export function outdoors(k: Kit, out: LevelOut, b: Building) {
+/** A car that drives along the street: its group moves at `speed` (m/s, the sign is the direction). */
+export interface Traffic {
+  car: Object3D
+  speed: number
+}
+
+/** Lawn, the entrance plaza, the street and the gardens around the tower. Returns the moving cars. */
+export function outdoors(k: Kit, out: LevelOut, b: Building): Traffic[] {
   const rnd = seeded(2024)
   const W = HALF_WIDTH
   const F = FRONT_Z
@@ -201,9 +252,28 @@ export function outdoors(k: Kit, out: LevelOut, b: Building) {
   for (let i = 0; i < 7; i++) k.box(0.45, 0.025, road.z1 - road.z0 - 0.6, '#f2efe6', -11.7 + i * 0.5, -0.003, rz, OUT)
   k.box(200, 0.12, 0.25, '#bdb5a8', 0, 0.0, road.z1 + 0.12, OUT)
   k.box(200, 0.03, 2.4, '#d3cbbd', 0, -0.012, road.z1 + 1.45, OUT)
+  // Edge lines, manholes, kerb-side details.
+  for (const z of [road.z0 + 0.35, road.z1 - 0.35]) k.box(200, 0.022, 0.08, '#e9e4d8', 0, -0.006, z, OUT)
+  for (let x = -40; x < 40; x += 13) k.cyl(0.32, 0.32, 0.03, '#4a4e55', x + 2, -0.002, rz + 1.6, OUT, 14)
+  // Parked on the right-hand side of each direction.
   const cars: [number, string][] = [[-26, '#e9a23b'], [-4, '#5cc8ff'], [7.5, '#f28cb3'], [19, '#9db59a'], [31, '#f3ead9']]
-  for (const [x, color] of cars) car(k, x, road.z0 + 1.0, color)
-  car(k, -16, road.z1 - 1.1, '#c8765a', Math.PI)
+  for (const [x, color] of cars) car(k, x, road.z0 + 1.0, color, Math.PI)
+  car(k, -16, road.z1 - 1.1, '#c8765a')
+  trafficLight(k, -12.4, road.z0 - 0.5, 0)
+  trafficLight(k, -8.0, road.z1 + 0.5, Math.PI)
+  busStop(k, 12, road.z1 + 1.5)
+  for (const x of [-20, 4, 24]) bin(k, x, road.z1 + 0.7)
+  hydrant(k, -2.5, road.z0 - 0.45)
+  hydrant(k, 27, road.z1 + 0.5)
+  // Lampposts on the far pavement too.
+  for (let x = x0 - 6; x < x1 + 6; x += 10) lamppost(k, out, x, road.z1 + 0.6)
+  // Moving traffic: two lanes, right-hand driving (towards the camera is +z).
+  const traffic: Traffic[] = [
+    { car: car(k, -40, rz + 0.75, '#e86f5a'), speed: 4.2 },
+    { car: car(k, 10, rz + 0.75, '#f3ead9'), speed: 3.6 },
+    { car: car(k, 30, rz - 0.8, '#6b8fd6', Math.PI), speed: -4.0 },
+    { car: car(k, -18, rz - 0.8, '#8a6bd1', Math.PI), speed: -3.3 },
+  ]
 
   // Gardens on both sides of the tower: a pond on the left, trees and flowers all around.
   pond(k, x0 - 7.5, -0.5, rnd)
@@ -219,6 +289,10 @@ export function outdoors(k: Kit, out: LevelOut, b: Building) {
     for (let n = 0; n < 14; n++) flowerClump(k, edge + side * (1 + rnd() * 9), -6 + rnd() * 14, rnd, 8)
     for (let n = 0; n < 4; n++) bush(k, edge + side * (0.8 + rnd() * 2), -5 + n * 3, rnd, 0.8)
   }
+  // The neighbourhood behind the tower.
+  city(k, BACK_Z - 7.5)
+
   // Behind the street: a row of trees along the far pavement.
   for (let x = x0 - 12; x < x1 + 12; x += 5.5 + rnd() * 2) tree(k, x, road.z1 + 3.6 + rnd() * 1.2, kinds[i++ % kinds.length], rnd, 0.9 + rnd() * 0.3)
+  return traffic
 }

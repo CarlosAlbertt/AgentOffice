@@ -51,6 +51,9 @@ export function workstation(k: Kit, out: LevelOut, x: number, z: number, color: 
   k.soft(0.36, 0.5, 0.5, 0.02, '#e9e5de', 0, 0.28, 0, { parent: ped })
   for (let i = 0; i < 3; i++) k.box(0.3, 0.004, 0.01, '#b8b2a8', 0, 0.16 + i * 0.15, -0.252, { parent: ped, ...quiet })
   k.box(0.1, 0.015, 0.02, C.metal, 0, 0.47, -0.255, { parent: ped, mat: 'glossy', ...quiet })
+  // Wastepaper basket and a power strip under the desk.
+  k.cyl(0.11, 0.09, 0.28, seed % 2 ? '#3a3d44' : '#d8d0c2', -0.32, 0.14, 0.06, { parent: d, ...quiet }, 10)
+  k.box(0.3, 0.04, 0.06, '#f2efe8', -0.05, 0.02, 0.2, { parent: d, ...quiet })
 
   if (planned) {
     k.box(0.42, 0.3, 0.34, '#c9a26b', -0.1, top + 0.17, 0.02, { parent: d, ry: 0.2 })
